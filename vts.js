@@ -4846,7 +4846,7 @@ var I18N = {
     'about.q4': 'Comment le T1 est-il calcul\u00e9\u00a0?',
     'about.a3': 'D\u2019une vid\u00e9o du poste, m\u00eame film\u00e9e au t\u00e9l\u00e9phone, et d\u2019un navigateur r\u00e9cent comme Chrome, Edge, Firefox ou Safari. Un chronom\u00e9trage vid\u00e9o sans logiciel \u00e0 installer\u00a0: tout se passe dans le navigateur.',
     'about.q3': 'De quoi ai-je besoin pour commencer\u00a0?',
-    'about.a2': 'Non. Vous pouvez chronom\u00e9trer une vid\u00e9o confidentielle sans upload\u00a0: la vid\u00e9o est lue par votre navigateur et ne quitte jamais votre ordinateur ni votre t\u00e9l\u00e9phone. L\u2019\u00e9tude est gard\u00e9e dans ce navigateur, et vous pouvez l\u2019enregistrer dans un fichier. Pour votre service informatique, la page S\u00e9curit\u00e9 et confidentialit\u00e9 r\u00e9sume tout, avec une fiche PDF d\u2019une page.',
+    'about.a2': 'Non. Vous pouvez chronom\u00e9trer une vid\u00e9o confidentielle sans upload\u00a0: la vid\u00e9o est lue par votre navigateur et ne quitte jamais votre ordinateur ni votre t\u00e9l\u00e9phone. L\u2019\u00e9tude est gard\u00e9e dans ce navigateur, et vous pouvez l\u2019enregistrer dans un fichier. Pour votre service informatique, la page S\u00e9curit\u00e9 et confidentialit\u00e9 r\u00e9sume tout, avec une fiche PDF d\u2019une page en anglais.',
     'about.q2': 'Ma vid\u00e9o est-elle envoy\u00e9e sur internet\u00a0?',
     'about.a1': 'Oui. Il est gratuit, y compris au travail, sans compte et sans publicit\u00e9.',
     'about.q1': 'VTS-Tool (Video Time Study) est-il vraiment gratuit\u00a0?',
@@ -16403,7 +16403,7 @@ I18N_EX.pt = { names: {
     lastPlay = null; setPlayLabel(); updateMuteUI(); updateThemeLabel();
   }
 
-  function secUrl(l) { return 'https://vts-tool.com/' + (l === 'fr' ? 'fr/' : '') + 'security/'; }
+  function secUrl(l) { return 'https://vts-tool.com/security/' + (l === 'fr' ? 'fr.html' : ''); }
   // ---------- Helpers ----------
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {

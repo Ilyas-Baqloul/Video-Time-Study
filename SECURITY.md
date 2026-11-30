@@ -2,22 +2,22 @@
 
 ## Supported Versions
 
-Only the latest release published on `vts-tool.com` (currently `3.9`) receives security updates.
+Only the latest version published on `vts-tool.com` (currently `4.0`) receives security updates.
 
 | Version | Supported |
 | ------- | --------- |
-| 3.9 (latest) | Yes |
-| < 3.9 | No |
+| 4.0 (latest) | Yes |
+| < 4.0 | No |
 
 ## Architecture & Data Handling
 
-VTS-Tool is designed as a client-side browser application:
+VTS-Tool (Video Time Study) runs entirely in the browser. The full description for IT departments, with a one-page PDF sheet to attach to an approval request: https://vts-tool.com/security/
 
-- **Local processing only:** Videos, time-study data, floor plans, and spreadsheet templates stay strictly on the user's device. No files or study data are uploaded to any server.
-- **No accounts or tracking cookies:** The application has no backend database, user accounts, or advertising trackers.
-- **Self-hosted libraries:** All third-party libraries (`pdf.js` 6.2.108, `mp4box.js`, HEVC decoder) are hosted directly with the application rather than loaded from external CDNs.
-- **Network requests:** The downloadable offline copy makes zero external network requests. The online version (`vts-tool.com`) loads only a version-pinned, SRI-verified (`sha384`) anonymous visit counter (GoatCounter) that receives no study data.
-- **Local data purge:** Users on shared workstations can erase all locally stored data (`localStorage` keys `vts-*` and `IndexedDB` databases `vts-video`, `vts-plans`, `vts-templates`) in one click via the **Clear all** button in the menu.
+- **Local processing only:** Videos, time studies, floor plans (picture, PDF, DXF) and Excel templates are opened from the disk and processed in the browser. Nothing is uploaded: there is no backend server, no database and no API.
+- **No accounts, no cookies:** The application has no user accounts and sets no cookie, advertising or other.
+- **Self-hosted libraries:** The third-party libraries (`pdf.js` 6.2.108, `mp4box.js` 0.5.4, `hevc.js` 1.7.0) are hosted with the application in `vendor/`, at fixed versions, rather than loaded from a CDN.
+- **Network requests:** The downloadable offline copy (one HTML file) makes no network request at all. The online version (`vts-tool.com`) loads the files of the tool and one visit counter, GoatCounter (`count.v5.js`, pinned with a `sha384` Subresource Integrity hash), which receives no study data.
+- **Local data purge:** On a shared computer, **Erase everything** in the menu deletes in one click all that the tool keeps in the browser: the `localStorage` keys `vts-*` and the `IndexedDB` databases `vts-video`, `vts-plans` and `vts-templates`.
 
 ## Reporting a Vulnerability
 
@@ -25,6 +25,6 @@ Please do not open a public GitHub issue for security vulnerabilities.
 
 Instead, report it privately via:
 - The **Security** tab of this repository (**Report a vulnerability**), or
-- The contact address listed on `vts-tool.com`.
+- contact@vts-tool.com.
 
 Please include a short description, steps to reproduce, and your browser version. Confirmed issues are acknowledged within 48 hours and patched as quickly as possible.

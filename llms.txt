@@ -35,5 +35,5 @@ Version 4.0. Languages: English, French, German, Spanish, Czech, Italian, Polish
 - [Tool (English)](https://vts-tool.com/): the tool, with a short presentation and frequently asked questions
 - [Tool in French](https://vts-tool.com/fr/), [German](https://vts-tool.com/de/), [Spanish](https://vts-tool.com/es/), [Czech](https://vts-tool.com/cs/), [Italian](https://vts-tool.com/it/), [Polish](https://vts-tool.com/pl/), [Portuguese](https://vts-tool.com/pt/)
 - [User guide](https://vts-tool.com/guide/): the whole tool explained section by section, with the words of the interface
-- [Security and privacy for IT](https://vts-tool.com/security/) ([French](https://vts-tool.com/fr/security/)): architecture, data kept, libraries, how to check it, a one-page PDF sheet
+- [Security and privacy for IT](https://vts-tool.com/security/) ([French](https://vts-tool.com/security/fr.html)): architecture, data kept, libraries, how to check it, a one-page PDF sheet
 - [Licence](https://github.com/Ilyas-Baqloul/Video-Time-Study/blob/main/LICENSE)
