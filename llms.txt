@@ -6,7 +6,7 @@
 > PDF reports, an Excel workbook, and the company's own standard sheets filled in.
 
 Author: Ilyas Baqloul. Free to use, including at work; all rights reserved (not open source). Contact: contact@vts-tool.com.
-Version 4.0. Languages: English, French, German, Spanish, Czech, Italian, Polish, Portuguese.
+Version 4.1. Languages: English, French, German, Spanish, Czech, Italian, Polish, Portuguese.
 
 ## How it works
 - Open a video of a workstation (MP4, WebM, most MOV; iPhone HEVC videos are converted in the browser).

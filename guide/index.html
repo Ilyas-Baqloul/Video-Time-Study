@@ -207,10 +207,11 @@ kbd{background:#1C2440;border-color:#4A5578;color:#E6E9F2}.note,footer{color:#A3
 <h3>The figures</h3>
 <table>
 <tr><th>Figure</th><th>How it is worked out</th></tr>
-<tr><td><span class="ui">Bottleneck</span></td><td>The line cycle: the longest cycle, operators and machines together, so the tallest bar of the chart, under its own name. Its waits (an operator) or its stops (a machine) are given under it.</td></tr>
-<tr><td><span class="ui">Output at the bottleneck</span></td><td>3600 / bottleneck, in parts per hour, rounded down: a part started is not a part made (3600 / 41.6 = 86.5 gives 86).</td></tr>
+<tr><td><span class="ui">Bottleneck</span></td><td>The resource with the longest cycle of its own, under its own name. An operator counts his work, without his waits: waiting for a colleague or a machine never makes him the bottleneck. A machine counts its whole cycle, running and stopped. Its bar is the line cycle; its own waits (an operator) or stops (a machine) are given under it. An operator who waits can stand above the line.</td></tr>
+<tr><td><span class="ui">Output at the bottleneck</span></td><td>3600 / line cycle, in parts per hour, rounded down: a part started is not a part made (3600 / 41.6 = 86.5 gives 86).</td></tr>
 <tr><td><span class="ui">Theoretical operators</span></td><td>Total work content Σ(c) / takt, rounded up.</td></tr>
-<tr><td><span class="ui">Line balance</span></td><td>Σ(c) / (number of operators × bottleneck). 100 % means everyone works for the whole bottleneck cycle, with no waiting.</td></tr>
+<tr><td><span class="ui">Line balance</span></td><td>Σ(c) / (number of operators × line cycle): how well the operators fill the line cycle, machines included. 100 % means everyone works for the whole cycle, with no waiting.</td></tr>
+<tr><td><span class="ui">Operator balance</span></td><td>Σ(c) / (number of operators × work of the most loaded operator): how evenly the work is shared between the operators only. Equal to the line balance when the bottleneck is an operator who does not wait; higher when it is a machine.</td></tr>
 </table>
 <p>In a scenario, each figure shows its gap to <span class="ui">Current</span>, in green when it is better.</p>
 <h3>Current and scenarios</h3>
@@ -357,10 +358,11 @@ kbd{background:#1C2440;border-color:#4A5578;color:#E6E9F2}.note,footer{color:#A3
 <tr><td>T1</td><td>The time kept for the work content of the cycle: by default the lowest repeatable time, otherwise the median or the mean.</td></tr>
 <tr><td>Reference cycle</td><td>The real usable cycle closest to T1. Its step times feed the line balancing and the sheets.</td></tr>
 <tr><td>Takt time</td><td>The available time divided by the customer demand: the pace the customer asks for.</td></tr>
-<tr><td>Bottleneck</td><td>The resource with the longest cycle, waits and stops included: it holds the line cycle and the output.</td></tr>
+<tr><td>Bottleneck</td><td>The resource with the longest cycle of its own (an operator: his work, without his waits; a machine: its whole cycle, stops included): it holds the line cycle and the output.</td></tr>
 <tr><td>Most loaded</td><td>The resource with the most work, without its waits or stops: the next bottleneck.</td></tr>
 <tr><td>Load</td><td>The work of an operator, without the waits, in % of the takt time.</td></tr>
-<tr><td>Line balance</td><td>How evenly the work is shared: Σ(c) / (number of operators × bottleneck).</td></tr>
+<tr><td>Line balance</td><td>How well the operators fill the line cycle: Σ(c) / (number of operators × line cycle).</td></tr>
+<tr><td>Operator balance</td><td>How evenly the work is shared between the operators: Σ(c) / (number of operators × work of the most loaded one).</td></tr>
 <tr><td>Periodic task</td><td>A task that comes back every so many parts, spread over them.</td></tr>
 <tr><td>Yamazumi</td><td>The stacked chart of the line balancing: one column per operator or machine, one block per step.</td></tr>
 <tr><td>Spaghetti diagram</td><td>The walking paths of the operators drawn on the plan.</td></tr>

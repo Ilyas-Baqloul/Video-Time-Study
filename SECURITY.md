@@ -2,12 +2,12 @@
 
 ## Supported Versions
 
-Only the latest version published on `vts-tool.com` (currently `4.0`) receives security updates.
+Only the latest version published on `vts-tool.com` (currently `4.1`) receives security updates.
 
 | Version | Supported |
 | ------- | --------- |
-| 4.0 (latest) | Yes |
-| < 4.0 | No |
+| 4.1 (latest) | Yes |
+| < 4.1 | No |
 
 ## Architecture & Data Handling
 
