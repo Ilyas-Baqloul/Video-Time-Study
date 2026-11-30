@@ -1,6 +1,6 @@
-# Video Time Study
+# VTS-Tool (Video Time Study)
 
-Free time study tool that works on a video, right in your browser.
+Free time study tool that works on a video, right in your browser. VTS-Tool is the short name of Video Time Study, at vts-tool.com.
 Play the video and press one key each time a new step starts. The tool does the rest.
 
 It is made for methods, industrial and continuous improvement engineers who time operators from a video.
@@ -10,6 +10,8 @@ It is made for methods, industrial and continuous improvement engineers who time
 In other languages: [Français](https://vts-tool.com/fr/), [Deutsch](https://vts-tool.com/de/), [Español](https://vts-tool.com/es/), [Čeština](https://vts-tool.com/cs/), [Italiano](https://vts-tool.com/it/), [Polski](https://vts-tool.com/pl/), [Português](https://vts-tool.com/pt/)
 
 User guide (English, section by section): https://vts-tool.com/guide/
+
+For your IT department: https://vts-tool.com/security/ (what the tool keeps, what it loads, how to check that nothing is sent, and a one-page PDF sheet).
 
 ![Video Time Study: results of a study and load of two operators](screenshot.png)
 

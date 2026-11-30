@@ -1,0 +1,39 @@
+# VTS-Tool (Video Time Study)
+
+> VTS-Tool (vts-tool.com), also called Video Time Study, is a free web tool for time studies from a video, for methods,
+> industrial and continuous improvement engineers. It runs entirely in the browser: no server receives the videos,
+> plans or Excel files, no account, nothing to install. Line balancing (Yamazumi chart), layout and spaghetti diagram,
+> PDF reports, an Excel workbook, and the company's own standard sheets filled in.
+
+Author: Ilyas Baqloul. Free to use, including at work; all rights reserved (not open source). Contact: contact@vts-tool.com.
+Version 4.0. Languages: English, French, German, Spanish, Czech, Italian, Polish, Portuguese.
+
+## How it works
+- Open a video of a workstation (MP4, WebM, most MOV; iPhone HEVC videos are converted in the browser).
+- List the steps of each operator and machine (operation, inspection, walk, wait, machine), or paste them from Excel.
+- Play the video and press one key when each step starts: continuous timing, no need to pause.
+- Results: cycle times (a), waits (b), work content (c), T1 (lowest repeatable time by default, or median or mean),
+  reference cycle, precision at 95 %, output in parts per hour, periodic tasks, load of each operator against the takt time.
+- Line balancing: a Yamazumi chart of operators and machines against the takt time, scenarios where steps move between
+  operators, bottleneck, output, line balance. A machine counts its whole cycle; in a scenario its stops follow the
+  operators who start, load or unload it.
+- Layout: a plan (picture, PDF or AutoCAD DXF) at scale, stations, where each step is done, walking paths (spaghetti
+  diagram), distances, footsteps and walking time, scenarios compared with the current layout.
+- Exports: PDF reports (time study, or a scenario as a simulation; compared states; A3 layout presentation), an Excel
+  workbook, CSV, and the company's own standard sheets (time measurement sheet, standardized work combination table,
+  work cell balancing) filled from their .xlsx or .xlsm templates, formulas and macros kept.
+- A ready example (Line A: two operators and a press) opens in one click, without a video.
+
+## Security and privacy
+- 100 % client-side: a static site on GitHub Pages, no backend server, no database, no upload, no account, no cookie.
+- Data kept in the browser only (localStorage, IndexedDB); "Erase everything" in the menu deletes it.
+- Libraries hosted on vts-tool.com (pdf.js 6.2.108, mp4box.js 0.5.4, hevc.js 1.7.0), no CDN.
+- vts-tool.com loads one visit counter (GoatCounter, pinned with a sha384 integrity hash, no cookie, never study data).
+- The offline copy (one HTML file) makes no network request at all.
+
+## Pages
+- [Tool (English)](https://vts-tool.com/): the tool, with a short presentation and frequently asked questions
+- [Tool in French](https://vts-tool.com/fr/), [German](https://vts-tool.com/de/), [Spanish](https://vts-tool.com/es/), [Czech](https://vts-tool.com/cs/), [Italian](https://vts-tool.com/it/), [Polish](https://vts-tool.com/pl/), [Portuguese](https://vts-tool.com/pt/)
+- [User guide](https://vts-tool.com/guide/): the whole tool explained section by section, with the words of the interface
+- [Security and privacy for IT](https://vts-tool.com/security/) ([French](https://vts-tool.com/fr/security/)): architecture, data kept, libraries, how to check it, a one-page PDF sheet
+- [Licence](https://github.com/Ilyas-Baqloul/Video-Time-Study/blob/main/LICENSE)
