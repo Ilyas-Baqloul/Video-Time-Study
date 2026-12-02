@@ -24,8 +24,10 @@ For your IT department: https://vts-tool.com/security/ (what the tool keeps, wha
 - Periodic tasks (a box to change, a bin to empty) with how often they come back, also the ones the video does not show: they count in the cycle, the load, the balancing and the sheets
 - Several parts per cycle (multi-cavity tools)
 - Statistics for each step, and the load of each operator (time per part) against the takt time
+- The method holds everywhere: with the mean or the median, each step takes its mean or its median in the results, the balancing, the layout, the workbook and the report (your standard sheets keep the lowest repeatable time)
 - A PDF report with the verdict, the method, the load chart and the cycles of each operator
-- A full Excel workbook for any company: summary, times of each operator, standardized work combination table, line balancing, layout (the walking of every state and the plans) and how the figures are worked out
+- A full Excel workbook for any company: summary, times of each operator, a column chart of the steps (one bar per step, a real Excel chart), photos of the steps, standardized work combination table, line balancing, layout (the walking of every state and the plans) and how the figures are worked out
+- What the video shows: a clip of a cycle in MP4 with the step, the time, T1, the parts per hour and the bar of the steps (with its sound if you want it), and before / after, two cycles side by side with the gain; photos of the steps in the report too
 - Your own standard sheets filled in, if you use these templates: Time Measurement Sheet, TCT (Standardized Work) with the layout sheets, and Work Cell Balancing, one sheet per operator, formulas and macros kept
 - CSV exports, a copy for Excel, and a study file you can save and open again
 - Clear timings, in the Log: time the video again with the same steps (undo brings the times back)
@@ -37,7 +39,7 @@ For your IT department: https://vts-tool.com/security/ (what the tool keeps, wha
 - A new scenario starts from the current state or from any scenario, with its balancing and its layout
 - Compare / Reports: the scenarios side by side against the current state or another scenario, then one PDF report on the layout, the line balancing or both
 - Excel for a scenario (simulation): a Simulation sheet in the workbook, the TCT and Work Cell Balancing filled for that scenario
-- iPhone videos (HEVC) that a browser cannot read are converted in the browser to 720p at 30 frames a second, nothing is uploaded
+- iPhone videos (HEVC) that a browser cannot read are converted in the browser to 720p at 30 frames a second, with their sound, nothing is uploaded
 
 You can follow several operators and machines on the same video. The tool is in English, French, German, Spanish, Czech, Italian, Polish and Portuguese, and works on a computer or a phone. On a phone, you can film the workstation straight from the site, and while you time, the video stays at the top of the screen with the controls at the bottom, within reach of the thumb.
 

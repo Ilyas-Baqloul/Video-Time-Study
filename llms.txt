@@ -24,11 +24,12 @@ przemysłowy chronometraż wideo (PL), cronoanálise industrial por vídeo (PT).
 - vts-tool.com loads one visit counter (GoatCounter, pinned with a sha384 integrity hash, no cookie, never study data).
 
 ## File formats
-- Read: videos MP4 (H.264), WebM, most MOV; iPhone HEVC videos are converted in the browser. Plans: pictures
+- Read: videos MP4 (H.264), WebM, most MOV; iPhone HEVC videos are converted in the browser, with their sound. Plans: pictures
   (PNG, JPG), PDF, AutoCAD DXF. Standard sheets: the company's own .xlsx or .xlsm templates. Studies: .json. Step lists
   pasted from Excel.
-- Written: PDF reports (A4; layout presentation in A3), Excel workbook (.xlsx), the filled standard sheets (.xlsx or
-  .xlsm, formulas and VBA macros kept), CSV (summary, log), study file (.json), layout picture (PNG) and DXF.
+- Written: PDF reports (A4; layout presentation in A3), Excel workbook (.xlsx, with a column chart of the steps and
+  the photos of the steps), the filled standard sheets (.xlsx or .xlsm, formulas and VBA macros kept), CSV (summary,
+  log), study file (.json), layout picture (PNG) and DXF, MP4 clips (a cycle with its times; before / after).
 
 ## Features
 - Time study from a video: one key (or one tap) when each step starts, continuous timing without pausing; several
@@ -42,8 +43,11 @@ przemysłowy chronometraż wideo (PL), cronoanálise industrial por vídeo (PT).
   Precision at 95 %, spread and standard deviation, cycles needed for +/- 5 %.
 - Automatic machine times: the step of the operator that starts each machine is found from the times; its automated
   work goes on the standardized work combination table.
-- Interactive Yamazumi line balancing: operators and machines against the takt time; the work of the reference cycle
-  and the waits brought to the cycle used (or the reference cycle as it is); move steps between operators in
+- The method holds everywhere: with the mean or the median, each step takes its mean or its median in the Results,
+  the balancing, the layout, the workbook and the report; with the lowest repeatable time, the reference cycle. The
+  standard sheets of a company keep the lowest repeatable time.
+- Interactive Yamazumi line balancing: operators and machines against the takt time; each step with the time of the
+  method and the waits brought to the cycle used (or the reference cycle as it is); move steps between operators in
   scenarios, bottleneck, output, line balance and operator balance; a machine counts its whole cycle and its stops
   follow the operators linked to it.
 - Layout: a plan (picture, PDF or DXF) at scale, stations, where each step is done, walking paths (spaghetti
@@ -51,6 +55,10 @@ przemysłowy chronometraż wideo (PL), cronoanálise industrial por vídeo (PT).
 - Exports: PDF reports in A4 (time study, a scenario as a simulation, states compared before / after), an A3 layout
   presentation, an Excel workbook, CSV, and the company's own standard sheets (time measurement sheet, standardized
   work combination table, work cell balancing) filled from their templates, formulas and VBA macros kept.
+- What the video shows: photos of the steps (the middle of each step of the reference cycle, or a frame chosen) in
+  the workbook and the PDF report; a clip of a cycle in MP4 with the step, the time, T1, the parts per hour and the
+  bar of the steps, with its sound if wanted; before / after, two cycles side by side with the gain. Made in the
+  browser with its own H.264 encoder (WebCodecs); nothing is uploaded.
 - On a phone or a tablet: the video stays at the top while the steps are tapped, the keys (back, forward, play,
   undo, next step, speed) sit at the bottom within reach of the thumb; on its side, video left and steps right.
 - Clear timings: every time of a timeline or of the whole study, the steps kept, undo available.
