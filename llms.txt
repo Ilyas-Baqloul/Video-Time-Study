@@ -7,7 +7,7 @@
 > diagram, PDF reports, an Excel workbook, and the company's own standard sheets filled in.
 
 Author: Ilyas Baqloul. Free to use, including at work; all rights reserved (not open source). Contact: contact@vts-tool.com.
-Version 4.1. Languages: English, French, German, Spanish, Czech, Italian, Polish, Portuguese.
+Version 4.2. Languages: English, French, German, Spanish, Czech, Italian, Polish, Portuguese.
 Names in each language: Video Time Study (EN), chronométrage vidéo industriel (FR), industrielle Zeitaufnahme per Video (DE),
 cronometraje industrial por video (ES), průmyslová chronometráž z videa (CS), cronometraggio industriale da video (IT),
 przemysłowy chronometraż wideo (PL), cronoanálise industrial por vídeo (PT).
