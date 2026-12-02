@@ -389,7 +389,7 @@ var L = (function () {
     if (hasWalk) rows.push({ key: '#walk', code: 'W', name: str('kind.walk.name'), type: 'Walk', dist: null, generic: true });
     if (hasWait) rows.push({ key: '#wait', code: 'A', name: str('kind.wait.name'), type: 'Wait', dist: null, generic: true });
     var refPos = ref ? used.indexOf(ref) : -1;
-    var refTotal = 0, refWork = 0, refWait = 0;
+    var refTotal = 0, refWork = 0, refWait = 0, baseTotal = 0, baseWork = 0, baseWait = 0, nBase = 0;
     rows.forEach(function (r) {
       var vals = [];
       sums.forEach(function (m) { if (Object.prototype.hasOwnProperty.call(m, r.key)) vals.push(r3(m[r.key])); });
@@ -404,6 +404,14 @@ var L = (function () {
         refTotal += r.ref;
         if (r.type === 'Wait') refWait += r.ref; else refWork += r.ref;
       }
+      // 4.1: the time of each step for the method of the study (base): its mean, its median, or the reference cycle
+      // (lowest repeatable time, the standard). The bars, the charts and the files show this one.
+      r.avg = vals.length ? r3(mean(vals)) : null;
+      r.base = METHOD.t1m === 'avg' ? r.avg : (METHOD.t1m === 'med' ? r.med : r.ref);
+      if (r.base != null) {
+        nBase++; baseTotal += r.base;
+        if (r.type === 'Wait') baseWait += r.base; else baseWork += r.base;
+      }
     });
 
     // cycle of the parts per hour with its periodic tasks: only the ones that make the cycle longer (not those done
@@ -413,6 +421,7 @@ var L = (function () {
       evCycle: evCycle, cycles: cycles, pre: pre, usable: usable, used: used, nComplete: nComplete,
       t1: t1, t1info: t1info, res: res, method: METHOD.t1m, medA: medA, ref: ref, out: out, steps: rows, prec: precisionOf(cVals),
       refTotal: ref ? r3(refTotal) : null, refWork: ref ? r3(refWork) : null, refWait: ref ? r3(refWait) : null,
+      basis: METHOD.t1m, baseTotal: nBase ? r3(baseTotal) : null, baseWork: nBase ? r3(baseWork) : null, baseWait: nBase ? r3(baseWait) : null,
       per: per, ppc: per.ppc, cycP: cycP != null ? r3(cycP) : null, cad: cycP > 0 ? perHour(cycP / per.ppc) : null
     };
   }
@@ -723,19 +732,30 @@ var L = (function () {
       o.cols.forEach(function (c, j) { if (c.used) use.push(j); });
       // 4.1: the bars of the load and of the balancing (barTimes): the work of the reference cycle, its waits brought
       // to the cycle of the parts per hour
-      var bt = barTimes(o.rows.map(function (r, k) { return { type: r.type, ref: o.refCol >= 0 ? o.vals[k][o.refCol] : null }; }), o.out, 1);
+      // 4.1: each step takes the time of the method of the study (base): the reference cycle (lowest repeatable time),
+      // or its mean or its median over the cycles used
+      var sb = stepBases(o), vs = sb.vs, rep = sb.rep;
+      var bases = METHOD.bars === 'ref' ? o.rows.map(function (r, k) { return o.refCol >= 0 ? o.vals[k][o.refCol] : null; }) : sb.bases;
+      var bt = barTimes(o.rows.map(function (r, k) { return { type: r.type, ref: bases[k] }; }), o.out, 1);
       var steps = o.rows.map(function (r, k) {
-        var v = use.map(function (j) { return o.vals[k][j]; }).filter(function (x) { return x != null && !(r.wait && x === 0); });
+        var v = vs[k];
         var ref = o.refCol >= 0 ? o.vals[k][o.refCol] : null, bar = bt.durs[k];
         if (bar != null) parts[LOAD_TYPES.indexOf(r.type) >= 0 ? r.type : 'Operation'] += bar;
-        return { sid: r.id, code: r.code, name: r.name, type: r.type, ref: ref, bar: bar, n: v.length, min: v.length ? Math.min.apply(null, v) : null, med: v.length ? r1(median(v)) : null, max: v.length ? Math.max.apply(null, v) : null };
+        return { sid: r.id, code: r.code, name: r.name, type: r.type, ref: ref, base: bases[k], bar: bar, n: v.length, min: v.length ? Math.min.apply(null, v) : null, med: v.length ? r1(median(v)) : null,
+          avg: v.length ? r2(mean(v)) : null, max: v.length ? Math.max.apply(null, v) : null };
       });
       parts.Wait += bt.gap;
       var total = o.refCol >= 0 ? o.abc[o.refCol][0] : null, work = o.refCol >= 0 ? o.abc[o.refCol][2] : null, per = o.refCol >= 0 ? o.perCycle || 0 : 0;
+      // with the mean or the median, the work and the cycle of the bar are those of its blocks
+      if (!rep && o.refCol >= 0) {
+        var wB = 0, aB = bt.gap;
+        steps.forEach(function (st) { if (st.bar != null) { aB += st.bar; if (st.type !== 'Wait') wB += st.bar; } });
+        work = r2(wB); total = r2(aB);
+      }
       // 3.9: the cycle only takes the periodic tasks that make it longer (not those done during a wait)
       var perC = o.refCol >= 0 ? o.perCycleCyc || 0 : 0;
       // the bar: the work of the reference cycle and the waits (brought to the cycle of the parts per hour)
-      var bTot = total == null ? null : (bt.fit ? r2(work + parts.Wait) : total);
+      var bTot = total == null ? null : (!rep ? total : (bt.fit ? r2(work + parts.Wait) : total));
       // periodic tasks brought back to the cycle count as work: in the load, the line and the sheets
       parts.Periodic = per;
       LOAD_TYPES.forEach(function (t) { parts[t] = bt.fit ? r2(parts[t]) : r1(parts[t]); });
@@ -743,12 +763,26 @@ var L = (function () {
       var ppc = o.ppc > 1 ? o.ppc : 1, pp = {};
       LOAD_TYPES.forEach(function (t) { pp[t] = ppc > 1 ? Math.round(parts[t] / ppc * 100) / 100 : parts[t]; });
       return { id: o.id, name: o.name, periodic: o.periodic, refN: o.refN, t1: o.t1, t1info: o.t1info, res: o.res, usable: o.nUsable, used: o.nUsed, cycles: o.cols.length, nComplete: o.nComplete,
-        a: total, b: o.refCol >= 0 ? o.abc[o.refCol][1] : null, c: work, per: r1(per), perPart: o.perPart, perPartCyc: o.perPartCyc, perMissing: o.perMissing, ppc: o.ppc,
+        a: total, b: !rep && total != null && work != null ? r2(total - work) : (o.refCol >= 0 ? o.abc[o.refCol][1] : null), c: work, per: r1(per), perPart: o.perPart, perPartCyc: o.perPartCyc, perMissing: o.perMissing, ppc: o.ppc,
         out: o.out, cycP: o.cycP, cad: o.cad, prec: o.prec,
         // aP: the cycle of the parts per hour with its periodic tasks; aPP (top of the bar), parts: the bar
         aP: o.cycP != null ? r2(o.cycP) : null, cP: work != null ? r1(work + per) : null,
         aPP: bTot != null ? r3((bTot + perC) / ppc) : null, cPP: work != null ? r3((work + per) / ppc) : null, partsPP: pp,
         parts: parts, sat: takt && work != null ? Math.round((work + per) / ppc / takt * 100) : null, steps: steps };
+    }) };
+  }
+  // 4.1: the time of each step of an operator of the standard sheets data (stdData) for the method of the study: the
+  // reference cycle (lowest repeatable time), or the mean or the median of the step over the cycles used (a wait
+  // counts only where it happened). Returns { rep, vs (the values of each step), bases }.
+  function stepBases(o) {
+    var use = [];
+    o.cols.forEach(function (c, j) { if (c.used) use.push(j); });
+    var vs = o.rows.map(function (r, k) { return use.map(function (j) { return o.vals[k][j]; }).filter(function (x) { return x != null && !(r.wait && x === 0); }); });
+    var rep = METHOD.t1m !== 'avg' && METHOD.t1m !== 'med';
+    return { rep: rep, vs: vs, bases: o.rows.map(function (r, k) {
+      if (rep) return o.refCol >= 0 ? o.vals[k][o.refCol] : null;
+      var v = vs[k];
+      return v.length ? r2(METHOD.t1m === 'avg' ? mean(v) : median(v)) : null;
     }) };
   }
   // 4.1: the bars of the balancing and of the load. The work of the reference cycle (the real cycle closest to T1:
@@ -1251,12 +1285,15 @@ var L = (function () {
         var a = analyze(tl);
         if (a.ref) {
           var named = a.steps.filter(function (r) { return !r.generic; }), k0 = Math.max(0, stepIndex(tl, startStepId(tl)));
-          place(named.slice(k0).concat(named.slice(0, k0)).concat(a.steps.filter(function (r) { return r.generic; })), a.out);
+          // 4.1: each step with the time of the method of the study (base)
+          place(named.slice(k0).concat(named.slice(0, k0)).concat(a.steps.filter(function (r) { return r.generic; })).map(function (r) {
+            var o = {}; Object.keys(r).forEach(function (k) { o[k] = r[k]; }); if (METHOD.bars !== 'ref') o.ref = r.base; return o;
+          }), a.out);
           // 3.9: a periodic task done while the machine waits is not part of its active time
           perPart = a.per.perPartCyc;
         }
       } else if (ops[tl.id]) {
-        place(ops[tl.id].steps, ops[tl.id].out);
+        place(ops[tl.id].steps.map(function (r) { var o = {}; Object.keys(r).forEach(function (k) { o[k] = r[k]; }); o.ref = r.base; return o; }), ops[tl.id].out);
         if (ops[tl.id].refN) { perPart = ops[tl.id].perPart || 0; perWait = Math.max(0, perPart - (ops[tl.id].perPartCyc || 0)); }
       }
       // periodic tasks brought back to one part: one block, counted as work. With several parts per cycle, and for
@@ -1798,7 +1835,7 @@ var L = (function () {
 
   return {
     TYPES: TYPES, ISSUE_CATS: ISSUE_CATS, ISSUE_HINTS: ISSUE_HINTS, KINDS: KINDS, KIND: KIND, STEP_KEYS: STEP_KEYS, EPS: EPS,
-    r3: r3, uid: uid, today: today, median: median, mean: mean, lowestRepeatable: lowestRepeatable, roundTo: roundTo, setMethod: setMethod, MAXUSE: MAXUSE,
+    r3: r3, uid: uid, today: today, median: median, mean: mean, lowestRepeatable: lowestRepeatable, roundTo: roundTo, setMethod: setMethod, stepBases: stepBases, method: function () { return METHOD.t1m; }, MAXUSE: MAXUSE,
     precisionOf: precisionOf, periodicOf: periodicOf, BLOCK_TYPES: BLOCK_TYPES,
     findStep: findStep, stepIndex: stepIndex, startStepId: startStepId, evType: evType, evCode: evCode, evName: evName, evLabel: evLabel, canHaveIssue: canHaveIssue,
     indexAt: indexAt, plannedNext: plannedNext, insertEvent: insertEvent, analyze: analyze,
@@ -2395,7 +2432,10 @@ var X = (function () {
   // 'medium', 'hair' or 'dotted', with ':RRGGBB' for the colour).
   // Sheet options: merges ['A1:F1'], freeze 'D4', heights { row: points }, landscape or fit (printed to the page width),
   // grid: false (no grid lines), tab 'RRGGBB', pics (V5): [{ data (PNG bytes), w, h (pixels shown), c, r (column and
-  // row of the top left corner, from 0), name }].
+  // row of the top left corner, from 0), name }]. charts (4.1): [{ title, name, cat: { c, r1, r2 }, val: { c, r1, r2 }
+  // (columns from 0, rows from 1, on this sheet), cats, vals (the values shown before Excel works them out), colors
+  // (one RRGGBB per bar), yTitle, c, r, c2, r2 (cells of the corners, from 0) }]: a real Excel column chart, linked to
+  // the cells.
   function newBook(sheets) {
     var used = {}, names = sheets.map(function (s, i) {
       var n = String(s.name || ('Sheet' + (i + 1))).replace(/[\[\]:*?\/\\]/g, ' ').trim().slice(0, 31) || ('Sheet' + (i + 1)), b = n, k = 2;
@@ -2426,14 +2466,19 @@ var X = (function () {
     var HD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', files = [];
     var add = function (name, text) { files.push({ name: name, text: text }); };
     // pictures (V5): one drawing per sheet that has some, the PNG files in xl/media
-    var drw = [], nImg = 0;
-    sheets.forEach(function (sh, i) { if (sh.pics && sh.pics.length) drw.push({ sheet: i, n: drw.length + 1, pics: sh.pics }); });
+    var drw = [], nImg = 0, nChart = 0;
+    sheets.forEach(function (sh, i) {
+      if ((sh.pics && sh.pics.length) || (sh.charts && sh.charts.length)) drw.push({ sheet: i, n: drw.length + 1, pics: sh.pics || [], charts: sh.charts || [] });
+    });
+    var nCharts = 0;
+    drw.forEach(function (d) { nCharts += d.charts.length; });
     var drwOf = function (i) { for (var k = 0; k < drw.length; k++) if (drw[k].sheet === i) return drw[k]; return null; };
     add('[Content_Types].xml', HD + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
-      (drw.length ? '<Default Extension="png" ContentType="image/png"/>' : '') +
+      (drw.some(function (d) { return d.pics.length; }) ? '<Default Extension="png" ContentType="image/png"/>' : '') +
       '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
       names.map(function (n, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') +
-      drw.map(function (d) { return '<Override PartName="/xl/drawings/drawing' + d.n + '.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>'; }).join('') + '</Types>');
+      drw.map(function (d) { return '<Override PartName="/xl/drawings/drawing' + d.n + '.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>'; }).join('') +
+      Array.apply(null, Array(nCharts)).map(function (x, k) { return '<Override PartName="/xl/charts/chart' + (k + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>'; }).join('') + '</Types>');
     add('_rels/.rels', HD + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + RN + '/officeDocument" Target="xl/workbook.xml"/></Relationships>');
     add('xl/workbook.xml', HD + '<workbook xmlns="' + NS + '" xmlns:r="' + RN + '"><bookViews><workbookView/></bookViews><sheets>' +
       names.map(function (n, i) { return '<sheet name="' + escA(n) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets><calcPr fullCalcOnLoad="1"/></workbook>');
@@ -2473,11 +2518,55 @@ var X = (function () {
           '<xdr:blipFill><a:blip xmlns:r="' + RN + '" r:embed="rId' + (k + 1) + '"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>' +
           '<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>';
       });
+      // 4.1: the charts of the sheet, after its pictures
+      d.charts.forEach(function (ch, k) {
+        var id = d.pics.length + k + 1, cn = ++nChart;
+        rels.push('<Relationship Id="rId' + id + '" Type="' + RN + '/chart" Target="../charts/chart' + cn + '.xml"/>');
+        add('xl/charts/chart' + cn + '.xml', chartXml(ch, names[d.sheet]));
+        anchors.push('<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>' + ch.c + '</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>' + ch.r + '</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>' +
+          '<xdr:to><xdr:col>' + ch.c2 + '</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>' + ch.r2 + '</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>' +
+          '<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="' + (id + 1) + '" name="' + escA(ch.name || ('Chart ' + cn)) + '"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>' +
+          '<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">' +
+          '<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="' + RN + '" r:id="rId' + id + '"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>');
+      });
       add('xl/drawings/drawing' + d.n + '.xml', HD + '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' + anchors.join('') + '</xdr:wsDr>');
       add('xl/drawings/_rels/drawing' + d.n + '.xml.rels', HD + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + rels.join('') + '</Relationships>');
     });
     add('xl/styles.xml', bookStyles(specs));
     return zipWrite(files.map(function (f) { var u = f.bin || enc.encode(f.text); return { name: f.name, method: 0, crc: crc32(u), csize: u.length, usize: u.length, raw: u }; }));
+  }
+  // 4.1: a column chart (one bar per row, in the order of the rows, its colour each), linked to the cells of the sheet;
+  // the values written in the chart too, so that it shows before Excel works anything out
+  function chartXml(ch, sheet) {
+    var C = 'http://schemas.openxmlformats.org/drawingml/2006/chart', A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+    var ref = function (x) { var q = "'" + String(sheet).replace(/'/g, "''") + "'!$" + colName(x.c + 1) + '$'; return q + x.r1 + ':$' + colName(x.c + 1) + '$' + x.r2; };
+    var n = ch.val.r2 - ch.val.r1 + 1, font = function (sz, b, col) { return '<a:defRPr sz="' + sz + '"' + (b ? ' b="1"' : '') + '>' + (col ? '<a:solidFill><a:srgbClr val="' + col + '"/></a:solidFill>' : '') + '<a:latin typeface="Calibri"/></a:defRPr>'; };
+    var txPr = function (sz, b, col) { return '<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr>' + font(sz, b, col) + '</a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>'; };
+    var rich = function (t, sz, b) { return '<c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr>' + font(sz, b, '132034') + '</a:pPr><a:r><a:rPr lang="en-US" sz="' + sz + '"' + (b ? ' b="1"' : '') + '/><a:t>' + escT(t) + '</a:t></a:r></a:p></c:rich></c:tx>'; };
+    var fill = function (c) { return '<c:spPr><a:solidFill><a:srgbClr val="' + c + '"/></a:solidFill></c:spPr>'; };
+    var pts = function (arr, num) {
+      return '<c:ptCount val="' + n + '"/>' + arr.map(function (v, i) { return v == null || v === '' || (num && !isFinite(v)) ? '' : '<c:pt idx="' + i + '"><c:v>' + escT(String(v)) + '</c:v></c:pt>'; }).join('');
+    };
+    var dpt = (ch.colors || []).map(function (c, i) { return c ? '<c:dPt><c:idx val="' + i + '"/><c:invertIfNegative val="0"/><c:bubble3D val="0"/>' + fill(c) + '</c:dPt>' : ''; }).join('');
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><c:chartSpace xmlns:c="' + C + '" xmlns:a="' + A + '" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      '<c:roundedCorners val="0"/><c:chart>' + (ch.title ? '<c:title>' + rich(ch.title, 1100, true) + '<c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>' : '<c:autoTitleDeleted val="1"/>') +
+      '<c:plotArea><c:layout/><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>' +
+      '<c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:v>' + escT(ch.series || ch.yTitle || '') + '</c:v></c:tx>' + fill('2F6FB0') + '<c:invertIfNegative val="0"/>' + dpt +
+      '<c:dLbls><c:numFmt formatCode="0.0#" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>' + txPr(900, false, '132034') +
+      '<c:dLblPos val="outEnd"/><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>' +
+      '<c:cat><c:strRef><c:f>' + escT(ref(ch.cat)) + '</c:f><c:strCache>' + pts(ch.cats || [], false) + '</c:strCache></c:strRef></c:cat>' +
+      '<c:val><c:numRef><c:f>' + escT(ref(ch.val)) + '</c:f><c:numCache><c:formatCode>General</c:formatCode>' + pts(ch.vals || [], true) + '</c:numCache></c:numRef></c:val></c:ser>' +
+      '<c:gapWidth val="45"/><c:axId val="50140001"/><c:axId val="50140002"/></c:barChart>' +
+      '<c:catAx><c:axId val="50140001"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:numFmt formatCode="General" sourceLinked="0"/>' +
+      '<c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln w="9525"><a:solidFill><a:srgbClr val="8A90A2"/></a:solidFill></a:ln></c:spPr>' + txPr(800, false, '33405A') +
+      '<c:crossAx val="50140002"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>' +
+      '<c:valAx><c:axId val="50140002"/><c:scaling><c:orientation val="minMax"/><c:min val="0"/></c:scaling><c:delete val="0"/><c:axPos val="l"/>' +
+      '<c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E3E6EC"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>' +
+      (ch.yTitle ? '<c:title>' + rich(ch.yTitle, 900, false) + '<c:overlay val="0"/></c:title>' : '') +
+      '<c:numFmt formatCode="0" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr>' + txPr(800, false, '5F6780') +
+      '<c:crossAx val="50140001"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr></c:plotArea>' +
+      '<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>' +
+      '<c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln w="9525"><a:solidFill><a:srgbClr val="D9DDE5"/></a:solidFill></a:ln></c:spPr>' + txPr(900, false, null) + '</c:chartSpace>';
   }
   // styles.xml of a new workbook: the 8 fixed styles, then one style per object style met in the cells
   function bookStyles(specs) {
@@ -3705,7 +3794,7 @@ var I18N = {
     'nw.t4.0': 'Bottleneck, reports and player',
     'nw.d4.0': 'A machine counts its whole cycle, stops included; in a scenario its stops follow the operators who start, load or unload it. The bottleneck is the tallest bar, under its own name, and the most loaded resource is shown apart. Parts per hour rounded down; times per part keep their hundredths. PDF reports: only the states ticked in Compare, named after the study and those states, VTS-Tool and vts-tool.com in their head, and a scenario as a simulation report from Results. Speed from 0.25\u00d7 to 4\u00d7 with a slider and a field, zoom on the picture up to 400 %. A Security and privacy page for IT, with its one-page PDF sheet.',
     'nw.t4.1': 'Parts per hour, bottleneck and phone',
-    'nw.d4.1': 'Results start with the parts per hour: the method chosen (lowest repeatable time, median or mean) on the whole cycles, waits included, then T1 on the work content. The bars of the balancing follow that cycle, or the reference cycle as it is. An operator no longer becomes the bottleneck through his waits; two balance figures, line and operators. On a phone, the video stays at the top while you time, the controls within reach of the thumb. Clear timings, in the Log, starts again with the same steps.',
+    'nw.d4.1': 'Results start with the parts per hour: the method chosen (lowest repeatable time, median or mean) on the whole cycles, waits included, then T1 on the work content. The bars of the balancing follow that cycle, or the reference cycle as it is. An operator no longer becomes the bottleneck through his waits; two balance figures, line and operators. On a phone, the video stays at the top while you time, the controls within reach of the thumb. Clear timings, in the Log, starts again with the same steps. The method of the study now holds everywhere: with the mean or the median, each step takes its mean or its median in the Results, the balancing, the workbook and the report (the standard sheets keep the lowest repeatable time). The workbook has a steps chart, one bar per step. A converted iPhone video keeps its sound.',
     'off.fail': 'The offline copy could not be made. Check the connection and try again.',
     'off.prep': 'Preparing the offline copy\u2026',
     'ly11.allDone': 'Stations added: {n}. Drag them to their place.',
@@ -4056,7 +4145,7 @@ var I18N = {
     'm.bars': 'Bars of the balancing',
     'm.bars.out': 'Cycle used',
     'm.bars.ref': 'Reference cycle',
-    'm.barsNote': 'Bars of the balancing and of the load: with the cycle used (default), the work of the reference cycle and its waits brought to the cycle used, so that each bar gives the parts per hour of the Results. With the reference cycle: that real cycle as it is, waits as measured.',
+    'm.barsNote': 'Bars of the balancing and of the load: with the cycle used (default), each step takes its time for the method of the study (its mean, its median, or the reference cycle for the lowest repeatable time) and the waits make up the cycle used, so that each bar gives the parts per hour of the Results. With the reference cycle: that real cycle as it is, waits as measured.',
     'm.avg': 'Mean of the cycles',
     'm.med': 'Median of the cycles',
     'm.rep': 'Lowest repeatable time (standard)',
@@ -4159,7 +4248,7 @@ var I18N = {
     'about.p3': 'Free, no account, nothing to install: the video stays on your computer. VTS-Tool is the short name of Video Time Study, at vts-tool.com.',
     "ve.iphone": 'iPhone: Settings > Camera > Formats > \u201cMost Compatible\u201d, and Record Video > \u201cHDR Video\u201d off. Otherwise the site converts the video.',
     "cv.title": 'The format of this video is not suited to this browser, but it can be converted here.',
-    "cv.text": 'It is an HEVC video, the format of iPhones. The conversion runs on this device: the video is not sent anywhere. It takes about as long as the video, more for a long or 4K video. The converted video is 720p at 30 frames a second, without the sound.',
+    "cv.text": 'It is an HEVC video, the format of iPhones. The conversion runs on this device: the video is not sent anywhere. It takes about as long as the video, more for a long or 4K video. The converted video is 720p at 30 frames a second, with its sound.',
     "cv.cannot": 'It is an HEVC video, the format of iPhones. This browser cannot convert it here:',
     "cv.hdr": 'HDR video: once converted, the colours may look duller. The times do not change.',
     "cv.tip": 'Next time on the iPhone: Settings > Camera > Formats > \u201cMost Compatible\u201d, and Record Video > \u201cHDR Video\u201d off.',
@@ -4206,9 +4295,15 @@ var I18N = {
     'res.c0.one': 'Before the first cycle start: {n} event, excluded', 'res.c0.other': 'Before the first cycle start: {n} events, excluded',
     'res.yes': 'Yes', 'res.yesRef': 'Yes, reference', 'res.no': 'No: {why}', 'res.incomplete': 'Incomplete',
     'res.steps': 'Steps', 'res.stepsNote': 'Cycles used only (at most the first 20 usable ones). The reference cycle column gives the time of the sheets and the work of the balancing.',
+    'res.stepsNoteAvg': 'Cycles used only (at most the first 20 usable ones). Each step takes its mean over the cycles where it appears: the time of the balancing, the charts, the workbook and the report. The standard sheets keep the lowest repeatable time.',
+    'res.stepsNoteMed': 'Cycles used only (at most the first 20 usable ones). Each step takes its median over the cycles where it appears: the time of the balancing, the charts, the workbook and the report. The standard sheets keep the lowest repeatable time.',
     'res.total': 'Total, equal to (a) of {ref}', 'res.totalCB': 'Work content (c) and wait (b)',
+    'res.totalAvg': 'Total of the means',
+    'res.totalMed': 'Total of the medians',
+    'res.medGap': 'The medians of the steps add up to {s} s and the median cycle is {c} s: medians do not add up.',
     'th.cycle': 'Cycle', 'th.start': 'Start', 'th.cycleTime': 'Cycle time', 'th.periodic': 'Periodic', 'th.b': '(b) Wait', 'th.c': '(c) Work',
     'th.used': 'Used', 'th.step': 'Step', 'th.median': 'Median', 'th.minRep': 'Min. repeatable',
+    'th.mean': 'Mean',
     't1.single': 'T1 = {v} s (only one usable cycle).', 't1.discarded': 'Smallest (c) discarded: {d} s.',
     't1.repeat': 'T1 = {v} s, the smallest value that repeats ({n} times, {r}).', 't1.noRepeat': 'No value repeats: T1 = {v} s, the smallest remaining value.',
     'std.title': 'Standardized work sheets (if you use these templates)',
@@ -4951,7 +5046,7 @@ var I18N = {
     'nw.t4.0': 'Goulot, rapports et lecteur',
     'nw.d4.0': 'Une machine compte tout son cycle, arr\u00eats compris\u00a0; dans un sc\u00e9nario, ses arr\u00eats suivent les op\u00e9rateurs qui la lancent, la chargent ou la d\u00e9chargent. Le goulot est la barre la plus haute, sous son vrai nom, et le plus charg\u00e9 est indiqu\u00e9 \u00e0 part. Pi\u00e8ces par heure arrondies \u00e0 l\u2019inf\u00e9rieur\u00a0; les temps par pi\u00e8ce gardent leurs centi\u00e8mes. Rapports PDF\u00a0: seulement les \u00e9tats coch\u00e9s dans Comparer, nomm\u00e9s d\u2019apr\u00e8s l\u2019\u00e9tude et ces \u00e9tats, VTS-Tool et vts-tool.com en t\u00eate, et un sc\u00e9nario en rapport de simulation depuis R\u00e9sultats. Vitesse de 0,25\u00d7 \u00e0 4\u00d7 avec un curseur et un champ, zoom dans l\u2019image jusqu\u2019\u00e0 400\u00a0%. Une page S\u00e9curit\u00e9 et confidentialit\u00e9 pour l\u2019informatique, avec sa fiche PDF d\u2019une page.',
     'nw.t4.1': 'Pi\u00e8ces par heure, goulot et t\u00e9l\u00e9phone',
-    'nw.d4.1': 'Les R\u00e9sultats commencent par les pi\u00e8ces par heure\u00a0: la m\u00e9thode choisie (temps r\u00e9p\u00e9table le plus bas, m\u00e9diane ou moyenne) sur les cycles complets, attentes comprises, puis T1 sur le contenu de travail. Les barres de l\u2019\u00e9quilibrage suivent ce cycle, ou le cycle de r\u00e9f\u00e9rence tel quel. Un op\u00e9rateur ne devient plus goulot par ses attentes\u00a0; deux taux d\u2019\u00e9quilibrage, ligne et op\u00e9rateurs. Sur t\u00e9l\u00e9phone, la vid\u00e9o reste en haut pendant le chronom\u00e9trage, les commandes \u00e0 port\u00e9e du pouce. \u00ab\u00a0Effacer les chronos\u00a0\u00bb, dans le Journal, recommence avec les m\u00eames \u00e9tapes.',
+    'nw.d4.1': 'Les R\u00e9sultats commencent par les pi\u00e8ces par heure\u00a0: la m\u00e9thode choisie (temps r\u00e9p\u00e9table le plus bas, m\u00e9diane ou moyenne) sur les cycles complets, attentes comprises, puis T1 sur le contenu de travail. Les barres de l\u2019\u00e9quilibrage suivent ce cycle, ou le cycle de r\u00e9f\u00e9rence tel quel. Un op\u00e9rateur ne devient plus goulot par ses attentes\u00a0; deux taux d\u2019\u00e9quilibrage, ligne et op\u00e9rateurs. Sur t\u00e9l\u00e9phone, la vid\u00e9o reste en haut pendant le chronom\u00e9trage, les commandes \u00e0 port\u00e9e du pouce. \u00ab\u00a0Effacer les chronos\u00a0\u00bb, dans le Journal, recommence avec les m\u00eames \u00e9tapes. La m\u00e9thode de l\u2019\u00e9tude vaut partout\u00a0: en moyenne ou en m\u00e9diane, chaque \u00e9tape prend sa moyenne ou sa m\u00e9diane dans les R\u00e9sultats, l\u2019\u00e9quilibrage, le classeur et le rapport (les fiches standard gardent le temps r\u00e9p\u00e9table le plus bas). Le classeur a un graphique des \u00e9tapes, un b\u00e2ton par \u00e9tape. Une vid\u00e9o d\u2019iPhone convertie garde le son.',
     'off.fail': 'La copie hors ligne n\u2019a pas pu \u00eatre faite. V\u00e9rifiez la connexion et r\u00e9essayez.',
     'off.prep': 'Pr\u00e9paration de la copie hors ligne\u2026',
     'ly11.allDone': 'Postes ajout\u00e9s\u00a0: {n}. Glissez-les \u00e0 leur place.',
@@ -5302,7 +5397,7 @@ var I18N = {
     'm.bars': 'Barres de l\u2019\u00e9quilibrage',
     'm.bars.out': 'Cycle retenu',
     'm.bars.ref': 'Cycle de r\u00e9f\u00e9rence',
-    'm.barsNote': 'Barres de l\u2019\u00e9quilibrage et de la charge\u00a0: avec le cycle retenu (par d\u00e9faut), le travail du cycle de r\u00e9f\u00e9rence et ses attentes ramen\u00e9es au temps de cycle retenu, pour que chaque barre donne les pi\u00e8ces par heure des R\u00e9sultats. Avec le cycle de r\u00e9f\u00e9rence\u00a0: ce vrai cycle tel quel, attentes comme mesur\u00e9es.',
+    'm.barsNote': 'Barres de l\u2019\u00e9quilibrage et de la charge\u00a0: avec le cycle retenu (par d\u00e9faut), chaque \u00e9tape prend son temps selon la m\u00e9thode de l\u2019\u00e9tude (sa moyenne, sa m\u00e9diane, ou le cycle de r\u00e9f\u00e9rence pour le temps r\u00e9p\u00e9table le plus bas) et les attentes compl\u00e8tent jusqu\u2019au temps de cycle retenu, pour que chaque barre donne les pi\u00e8ces par heure des R\u00e9sultats. Avec le cycle de r\u00e9f\u00e9rence\u00a0: ce vrai cycle tel quel, attentes comme mesur\u00e9es.',
     'm.avg': 'Moyenne des cycles',
     'm.med': 'M\u00e9diane des cycles',
     'm.rep': 'Temps r\u00e9p\u00e9table le plus bas (standard)',
@@ -5405,7 +5500,7 @@ var I18N = {
     'about.p3': 'Gratuit, sans compte, rien \u00e0 installer\u00a0: la vid\u00e9o reste sur votre ordinateur. VTS-Tool est le nom court de Video Time Study, \u00e0 l\u2019adresse vts-tool.com.',
     "ve.iphone": 'iPhone\u00a0: R\u00e9glages > Appareil photo > Formats > \u00ab\u00a0Le plus compatible\u00a0\u00bb, et Enregistrement vid\u00e9o > \u00ab\u00a0Vid\u00e9o HDR\u00a0\u00bb d\u00e9sactiv\u00e9e. Sinon, le site convertit la vid\u00e9o.',
     "cv.title": 'Le format de cette vid\u00e9o n\u2019est pas adapt\u00e9 \u00e0 ce navigateur, mais on peut la convertir ici.',
-    "cv.text": 'C\u2019est une vid\u00e9o HEVC, le format des iPhone. La conversion se fait sur cet appareil\u00a0: la vid\u00e9o n\u2019est envoy\u00e9e nulle part. Elle prend \u00e0 peu pr\u00e8s la dur\u00e9e de la vid\u00e9o, davantage pour une vid\u00e9o longue ou en 4K. La vid\u00e9o convertie est en 720p \u00e0 30 images par seconde, sans le son.',
+    "cv.text": 'C\u2019est une vid\u00e9o HEVC, le format des iPhone. La conversion se fait sur cet appareil\u00a0: la vid\u00e9o n\u2019est envoy\u00e9e nulle part. Elle prend \u00e0 peu pr\u00e8s la dur\u00e9e de la vid\u00e9o, davantage pour une vid\u00e9o longue ou en 4K. La vid\u00e9o convertie est en 720p \u00e0 30 images par seconde, avec le son.',
     "cv.cannot": 'C\u2019est une vid\u00e9o HEVC, le format des iPhone. Ce navigateur ne peut pas la convertir ici\u00a0:',
     "cv.hdr": 'Vid\u00e9o HDR\u00a0: une fois convertie, les couleurs peuvent para\u00eetre plus ternes. Les temps ne changent pas.',
     "cv.tip": 'La prochaine fois, sur l\u2019iPhone\u00a0: R\u00e9glages > Appareil photo > Formats > \u00ab\u00a0Le plus compatible\u00a0\u00bb, et Enregistrement vid\u00e9o > \u00ab\u00a0Vid\u00e9o HDR\u00a0\u00bb d\u00e9sactiv\u00e9e.',
@@ -5452,9 +5547,15 @@ var I18N = {
     'res.c0.one': 'Avant le premier d\u00e9but de cycle\u00a0: {n} \u00e9v\u00e9nement, exclu', 'res.c0.other': 'Avant le premier d\u00e9but de cycle\u00a0: {n} \u00e9v\u00e9nements, exclus',
     'res.yes': 'Oui', 'res.yesRef': 'Oui, r\u00e9f\u00e9rence', 'res.no': 'Non\u00a0: {why}', 'res.incomplete': 'Incomplet',
     'res.steps': '\u00c9tapes', 'res.stepsNote': 'Cycles pris uniquement (au plus les 20 premiers utilisables). La colonne cycle de r\u00e9f\u00e9rence donne le temps des fiches et le travail de l\u2019\u00e9quilibrage.',
+    'res.stepsNoteAvg': 'Cycles pris uniquement (au plus les 20 premiers utilisables). Chaque \u00e9tape prend sa moyenne sur les cycles o\u00f9 elle appara\u00eet\u00a0: c\u2019est le temps de l\u2019\u00e9quilibrage, des graphiques, du classeur Excel et du rapport. Les fiches standard gardent le temps r\u00e9p\u00e9table le plus bas.',
+    'res.stepsNoteMed': 'Cycles pris uniquement (au plus les 20 premiers utilisables). Chaque \u00e9tape prend sa m\u00e9diane sur les cycles o\u00f9 elle appara\u00eet\u00a0: c\u2019est le temps de l\u2019\u00e9quilibrage, des graphiques, du classeur Excel et du rapport. Les fiches standard gardent le temps r\u00e9p\u00e9table le plus bas.',
     'res.total': 'Total, \u00e9gal \u00e0 (a) de {ref}', 'res.totalCB': 'Contenu de travail (c) et attente (b)',
+    'res.totalAvg': 'Total des moyennes',
+    'res.totalMed': 'Total des m\u00e9dianes',
+    'res.medGap': 'Les m\u00e9dianes des \u00e9tapes font {s} s au total et le cycle m\u00e9dian {c} s\u00a0: des m\u00e9dianes ne s\u2019additionnent pas.',
     'th.cycle': 'Cycle', 'th.start': 'D\u00e9but', 'th.cycleTime': 'Temps de cycle', 'th.periodic': 'P\u00e9riodique', 'th.b': '(b) Attente', 'th.c': '(c) Travail',
     'th.used': 'Utilis\u00e9', 'th.step': '\u00c9tape', 'th.median': 'M\u00e9diane', 'th.minRep': 'Min. r\u00e9p\u00e9table',
+    'th.mean': 'Moyenne',
     't1.single': 'T1 = {v} s (un seul cycle utilisable).', 't1.discarded': 'Plus petit (c) \u00e9cart\u00e9\u00a0: {d} s.',
     't1.repeat': 'T1 = {v} s, la plus petite valeur qui se r\u00e9p\u00e8te ({n} fois, {r}).', 't1.noRepeat': 'Aucune valeur ne se r\u00e9p\u00e8te\u00a0: T1 = {v} s, la plus petite valeur restante.',
     'std.title': 'Fiches de travail standardis\u00e9 (si vous utilisez ces mod\u00e8les)',
@@ -6272,7 +6373,7 @@ I18N.de = {
   'nw.t4.0': 'Engpass, Berichte und Player',
   'nw.d4.0': 'Eine Maschine z\u00e4hlt mit ihrem ganzen Zyklus, Stillst\u00e4nde eingeschlossen; in einem Szenario folgen ihre Stillst\u00e4nde den Mitarbeitern, die sie starten, beladen oder entladen. Der Engpass ist der h\u00f6chste Balken, unter seinem eigenen Namen; die am st\u00e4rksten ausgelastete Ressource steht daneben. Teile pro Stunde abgerundet; Zeiten je Teil bleiben auf die Hundertstel genau. PDF-Berichte: nur die in Vergleichen angehakten Zust\u00e4nde, benannt nach der Studie und diesen Zust\u00e4nden, VTS-Tool und vts-tool.com im Kopf, und ein Szenario als Simulationsbericht aus den Ergebnissen. Tempo von 0,25\u00d7 bis 4\u00d7 mit Regler und Feld, Zoom ins Bild bis 400 %. Eine Seite Sicherheit und Datenschutz f\u00fcr die IT, mit einem einseitigen PDF-Blatt.',
   'nw.t4.1': 'Teile pro Stunde, Engpass, Handy',
-  'nw.d4.1': 'Die Ergebnisse beginnen mit den Teilen pro Stunde: die gew\u00e4hlte Methode (kleinste wiederholbare Zeit, Median oder Mittelwert) auf die ganzen Zyklen, Wartezeiten eingeschlossen, danach T1 auf den Arbeitsinhalt. Die Balken der Austaktung folgen diesem Zyklus oder zeigen den Referenzzyklus, wie er ist. Ein Mitarbeiter wird durch seine Wartezeiten nicht mehr zum Engpass; zwei Austaktungsgrade, Linie und Mitarbeiter. Auf dem Handy bleibt das Video beim Erfassen oben, die Bedienung in Daumenreichweite. \u201eZeiten l\u00f6schen\u201c im Protokoll beginnt mit denselben Arbeitsschritten neu.',
+  'nw.d4.1': 'Die Ergebnisse beginnen mit den Teilen pro Stunde: die gew\u00e4hlte Methode (kleinste wiederholbare Zeit, Median oder Mittelwert) auf die ganzen Zyklen, Wartezeiten eingeschlossen, danach T1 auf den Arbeitsinhalt. Die Balken der Austaktung folgen diesem Zyklus oder zeigen den Referenzzyklus, wie er ist. Ein Mitarbeiter wird durch seine Wartezeiten nicht mehr zum Engpass; zwei Austaktungsgrade, Linie und Mitarbeiter. Auf dem Handy bleibt das Video beim Erfassen oben, die Bedienung in Daumenreichweite. \u201eZeiten l\u00f6schen\u201c im Protokoll beginnt mit denselben Arbeitsschritten neu. Die Methode der Studie gilt jetzt \u00fcberall: mit Mittelwert oder Median nimmt jeder Arbeitsschritt seinen Mittelwert oder Median in den Ergebnissen, der Austaktung, der Arbeitsmappe und dem Bericht (die Standardbl\u00e4tter behalten die niedrigste wiederholbare Zeit). Die Arbeitsmappe hat ein Diagramm der Arbeitsschritte, ein Balken je Schritt. Ein umgewandeltes iPhone-Video beh\u00e4lt den Ton.',
   'off.fail': 'Die Offline-Kopie konnte nicht erstellt werden. Pr\u00fcfen Sie die Verbindung und versuchen Sie es erneut.',
   'off.prep': 'Offline-Kopie wird vorbereitet\u2026',
   'ly11.allDone': 'Stationen hinzugef\u00fcgt: {n}. Ziehen Sie sie an ihren Platz.',
@@ -6623,7 +6724,7 @@ I18N.de = {
   'm.bars': 'Balken der Austaktung',
   'm.bars.out': 'Verwendeter Zyklus',
   'm.bars.ref': 'Referenzzyklus',
-  'm.barsNote': 'Balken der Austaktung und der Auslastung: mit dem verwendeten Zyklus (Standard) die Arbeit des Referenzzyklus und seine Wartezeiten auf den verwendeten Zyklus gebracht, damit jeder Balken die Teile pro Stunde der Ergebnisse ergibt. Mit dem Referenzzyklus: dieser reale Zyklus, wie er ist, Wartezeiten wie gemessen.',
+  'm.barsNote': 'Balken der Austaktung und der Auslastung: mit dem verwendeten Zyklus (Standard) nimmt jeder Arbeitsschritt seine Zeit nach der Methode der Studie (Mittelwert, Median oder Referenzzyklus f\u00fcr die niedrigste wiederholbare Zeit), und die Wartezeiten erg\u00e4nzen bis zum verwendeten Zyklus, damit jeder Balken die Teile pro Stunde der Ergebnisse ergibt. Mit dem Referenzzyklus: dieser reale Zyklus, wie er ist, Wartezeiten wie gemessen.',
   'm.avg': 'Mittelwert der Zyklen',
   'm.med': 'Median der Zyklen',
   'm.rep': 'Kleinste wiederholbare Zeit (Standard)',
@@ -6822,7 +6923,7 @@ I18N.de = {
   'about.p3': 'Kostenlos, ohne Konto, nichts zu installieren: das Video bleibt auf Ihrem Computer. VTS-Tool ist der Kurzname von Video Time Study, unter vts-tool.com.',
   've.iphone': 'iPhone: Einstellungen > Kamera > Formate > \u201eMaximale Kompatibilit\u00e4t\u201c und Video aufnehmen > \u201eHDR-Video\u201c aus. Sonst wandelt die Seite das Video um.',
   'cv.title': 'Das Format dieses Videos passt nicht zu diesem Browser, aber es l\u00e4sst sich hier umwandeln.',
-  'cv.text': 'Es ist ein HEVC-Video, das Format des iPhones. Die Umwandlung l\u00e4uft auf diesem Ger\u00e4t: das Video wird nirgendwohin gesendet. Sie dauert etwa so lange wie das Video, l\u00e4nger bei einem langen oder 4K-Video. Das umgewandelte Video hat 720p mit 30 Bildern pro Sekunde, ohne Ton.',
+  'cv.text': 'Es ist ein HEVC-Video, das Format des iPhones. Die Umwandlung l\u00e4uft auf diesem Ger\u00e4t: das Video wird nirgendwohin gesendet. Sie dauert etwa so lange wie das Video, l\u00e4nger bei einem langen oder 4K-Video. Das umgewandelte Video hat 720p mit 30 Bildern pro Sekunde, mit Ton.',
   'cv.cannot': 'Es ist ein HEVC-Video, das Format von iPhones. Dieser Browser kann es hier nicht umwandeln:',
   'cv.hdr': 'HDR-Video: nach der Umwandlung k\u00f6nnen die Farben blasser wirken. Die Zeiten \u00e4ndern sich nicht.',
   'cv.tip': 'Beim n\u00e4chsten Mal auf dem iPhone: Einstellungen > Kamera > Formate > \u201eMaximale Kompatibilit\u00e4t\u201c und Video aufnehmen > \u201eHDR-Video\u201c aus.',
@@ -6880,8 +6981,13 @@ I18N.de = {
   'res.incomplete': 'Unvollst\u00e4ndig',
   'res.steps': 'Arbeitsschritte',
   'res.stepsNote': 'Nur verwendete Zyklen (h\u00f6chstens die ersten 20 verwertbaren). Die Spalte Referenzzyklus gibt die Zeit der Bl\u00e4tter und die Arbeit der Austaktung.',
+  'res.stepsNoteAvg': 'Nur verwendete Zyklen (h\u00f6chstens die ersten 20 verwertbaren). Jeder Arbeitsschritt nimmt seinen Mittelwert \u00fcber die Zyklen, in denen er vorkommt: die Zeit der Austaktung, der Diagramme, der Arbeitsmappe und des Berichts. Die Standardbl\u00e4tter behalten die niedrigste wiederholbare Zeit.',
+  'res.stepsNoteMed': 'Nur verwendete Zyklen (h\u00f6chstens die ersten 20 verwertbaren). Jeder Arbeitsschritt nimmt seinen Median \u00fcber die Zyklen, in denen er vorkommt: die Zeit der Austaktung, der Diagramme, der Arbeitsmappe und des Berichts. Die Standardbl\u00e4tter behalten die niedrigste wiederholbare Zeit.',
   'res.total': 'Summe, gleich (a) von {ref}',
   'res.totalCB': 'Arbeitsinhalt (c) und Warten (b)',
+  'res.totalAvg': 'Summe der Mittelwerte',
+  'res.totalMed': 'Summe der Mediane',
+  'res.medGap': 'Die Mediane der Arbeitsschritte ergeben zusammen {s} s, der Median-Zyklus {c} s: Mediane lassen sich nicht addieren.',
   'th.cycle': 'Zyklus',
   'th.start': 'Beginn',
   'th.cycleTime': 'Zykluszeit',
@@ -6891,6 +6997,7 @@ I18N.de = {
   'th.used': 'Verwendet',
   'th.step': 'Arbeitsschritt',
   'th.median': 'Median',
+  'th.mean': 'Mittelwert',
   'th.minRep': 'Min. wiederholbar',
   't1.single': 'T1 = {v} s (nur ein verwertbarer Zyklus).',
   't1.discarded': 'Kleinstes (c) ausgelassen: {d} s.',
@@ -7858,6 +7965,16 @@ I18N_XLW.de = {
   'total': 'Summe',
   'refShort': 'Ref.',
   'minRep': 'Kleinste wiederholbare',
+  'mean': 'Mittelwert',
+  'median': 'Median',
+  'medGap': 'Die Mediane der Arbeitsschritte ergeben zusammen {s} s, der Median-Zyklus {c} s: Mediane lassen sich nicht addieren.',
+  'chartSheet': 'Diagramm Schritte',
+  'chartTitle': 'Zeit je Arbeitsschritt',
+  'chartSub': 'Ein Balken je Arbeitsschritt, in der Reihenfolge des Zyklus. Methode der Studie: {m}.',
+  'chartTime': 'Zeit (s)',
+  'chartRef': 'Referenzzyklus {n} (niedrigste wiederholbare Zeit)',
+  'chartAvg': 'Mittelwert des Arbeitsschritts \u00fcber die {n} verwendeten Zyklen',
+  'chartMed': 'Median des Arbeitsschritts \u00fcber die {n} verwendeten Zyklen',
   'aTxt': 'Zyklus ohne periodische T\u00e4tigkeiten',
   'bTxt': 'Wartezeiten',
   'cTxt': 'Arbeit (a) - (b)',
@@ -8029,7 +8146,7 @@ I18N.es = {
   'nw.t4.0': 'Cuello de botella, informes y reproductor',
   'nw.d4.0': 'Una m\u00e1quina cuenta todo su ciclo, paradas incluidas; en un escenario sus paradas siguen a los operadores que la arrancan, la cargan o la descargan. El cuello de botella es la barra m\u00e1s alta, con su propio nombre; el recurso m\u00e1s cargado se indica aparte. Piezas por hora redondeadas hacia abajo; los tiempos por pieza conservan las cent\u00e9simas. Informes PDF: solo los estados marcados en Comparar, nombrados seg\u00fan el estudio y esos estados, VTS-Tool y vts-tool.com en la cabecera, y un escenario como informe de simulaci\u00f3n desde Resultados. Velocidad de 0,25\u00d7 a 4\u00d7 con un control deslizante y un campo, zoom en la imagen hasta 400 %. Una p\u00e1gina Seguridad y privacidad para TI, con su ficha PDF de una p\u00e1gina.',
   'nw.t4.1': 'Piezas/h, cuello de botella y tel\u00e9fono',
-  'nw.d4.1': 'Los Resultados empiezan por las piezas por hora: el m\u00e9todo elegido (menor tiempo repetible, mediana o media) sobre los ciclos completos, esperas incluidas, y luego T1 sobre el contenido de trabajo. Las barras del balanceo siguen ese ciclo, o el ciclo de referencia tal cual. Un operador ya no se convierte en cuello de botella por sus esperas; dos indicadores de balanceo, l\u00ednea y operadores. En el tel\u00e9fono, el video se queda arriba mientras cronometras, con los controles al alcance del pulgar. \u00abBorrar los tiempos\u00bb, en el Registro, vuelve a empezar con los mismos pasos.',
+  'nw.d4.1': 'Los Resultados empiezan por las piezas por hora: el m\u00e9todo elegido (menor tiempo repetible, mediana o media) sobre los ciclos completos, esperas incluidas, y luego T1 sobre el contenido de trabajo. Las barras del balanceo siguen ese ciclo, o el ciclo de referencia tal cual. Un operador ya no se convierte en cuello de botella por sus esperas; dos indicadores de balanceo, l\u00ednea y operadores. En el tel\u00e9fono, el video se queda arriba mientras cronometras, con los controles al alcance del pulgar. \u00abBorrar los tiempos\u00bb, en el Registro, vuelve a empezar con los mismos pasos. El m\u00e9todo del estudio vale ahora en todas partes: con la media o la mediana, cada paso toma su media o su mediana en Resultados, el balanceo, el libro y el informe (las hojas est\u00e1ndar mantienen el tiempo repetible m\u00e1s bajo). El libro tiene un gr\u00e1fico de los pasos, una barra por paso. Un video de iPhone convertido conserva el sonido.',
   'off.fail': 'No se pudo hacer la copia sin conexi\u00f3n. Comprueba la conexi\u00f3n y vuelve a intentarlo.',
   'off.prep': 'Preparando la copia sin conexi\u00f3n\u2026',
   'ly11.allDone': 'Puestos a\u00f1adidos: {n}. Arr\u00e1stralos a su lugar.',
@@ -8380,7 +8497,7 @@ I18N.es = {
   'm.bars': 'Barras del balanceo',
   'm.bars.out': 'Ciclo usado',
   'm.bars.ref': 'Ciclo de referencia',
-  'm.barsNote': 'Barras del balanceo y de la carga: con el ciclo usado (por defecto), el trabajo del ciclo de referencia y sus esperas llevadas al ciclo usado, para que cada barra d\u00e9 las piezas por hora de Resultados. Con el ciclo de referencia: ese ciclo real tal cual, con las esperas medidas.',
+  'm.barsNote': 'Barras del balanceo y de la carga: con el ciclo usado (por defecto), cada paso toma su tiempo seg\u00fan el m\u00e9todo del estudio (su media, su mediana o el ciclo de referencia para el tiempo repetible m\u00e1s bajo) y las esperas completan hasta el ciclo usado, para que cada barra d\u00e9 las piezas por hora de Resultados. Con el ciclo de referencia: ese ciclo real tal cual, con las esperas medidas.',
   'm.avg': 'Media de los ciclos',
   'm.med': 'Mediana de los ciclos',
   'm.rep': 'Menor tiempo repetible (est\u00e1ndar)',
@@ -8579,7 +8696,7 @@ I18N.es = {
   'about.p3': 'Gratis, sin cuenta, nada que instalar: el video se queda en tu computadora. VTS-Tool es el nombre corto de Video Time Study, en vts-tool.com.',
   've.iphone': 'iPhone: Ajustes > C\u00e1mara > Formatos > \u201cM\u00e1s compatible\u201d y Grabar video > \u201cVideo HDR\u201d desactivado. Si no, el sitio convierte el video.',
   'cv.title': 'El formato de este video no es adecuado para este navegador, pero se puede convertir aqu\u00ed.',
-  'cv.text': 'Es un video HEVC, el formato de los iPhone. La conversi\u00f3n se hace en este dispositivo: el video no se env\u00eda a ninguna parte. Tarda m\u00e1s o menos lo que dura el video, m\u00e1s si es largo o en 4K. El video convertido est\u00e1 en 720p a 30 im\u00e1genes por segundo, sin sonido.',
+  'cv.text': 'Es un video HEVC, el formato de los iPhone. La conversi\u00f3n se hace en este dispositivo: el video no se env\u00eda a ninguna parte. Tarda m\u00e1s o menos lo que dura el video, m\u00e1s si es largo o en 4K. El video convertido est\u00e1 en 720p a 30 im\u00e1genes por segundo, con sonido.',
   'cv.cannot': 'Es un video HEVC, el formato de los iPhone. Este navegador no puede convertirlo aqu\u00ed:',
   'cv.hdr': 'Video HDR: una vez convertido, los colores pueden verse m\u00e1s apagados. Los tiempos no cambian.',
   'cv.tip': 'La pr\u00f3xima vez en el iPhone: Ajustes > C\u00e1mara > Formatos > \u201cM\u00e1s compatible\u201d y Grabar video > \u201cVideo HDR\u201d desactivado.',
@@ -8637,8 +8754,13 @@ I18N.es = {
   'res.incomplete': 'Incompleto',
   'res.steps': 'Pasos',
   'res.stepsNote': 'Solo los ciclos usados (como m\u00e1ximo los 20 primeros utilizables). La columna ciclo de referencia da el tiempo de las hojas y el trabajo del balanceo.',
+  'res.stepsNoteAvg': 'Solo los ciclos usados (como m\u00e1ximo los 20 primeros utilizables). Cada paso toma su media en los ciclos donde aparece: es el tiempo del balanceo, de los gr\u00e1ficos, del libro Excel y del informe. Las hojas est\u00e1ndar mantienen el tiempo repetible m\u00e1s bajo.',
+  'res.stepsNoteMed': 'Solo los ciclos usados (como m\u00e1ximo los 20 primeros utilizables). Cada paso toma su mediana en los ciclos donde aparece: es el tiempo del balanceo, de los gr\u00e1ficos, del libro Excel y del informe. Las hojas est\u00e1ndar mantienen el tiempo repetible m\u00e1s bajo.',
   'res.total': 'Total, igual a (a) de {ref}',
   'res.totalCB': 'Contenido de trabajo (c) y espera (b)',
+  'res.totalAvg': 'Total de las medias',
+  'res.totalMed': 'Total de las medianas',
+  'res.medGap': 'Las medianas de los pasos suman {s} s y el ciclo mediano {c} s: las medianas no se suman.',
   'th.cycle': 'Ciclo',
   'th.start': 'Inicio',
   'th.cycleTime': 'Tiempo de ciclo',
@@ -8648,6 +8770,7 @@ I18N.es = {
   'th.used': 'Usado',
   'th.step': 'Paso',
   'th.median': 'Mediana',
+  'th.mean': 'Media',
   'th.minRep': 'M\u00edn. repetible',
   't1.single': 'T1 = {v} s (un solo ciclo utilizable).',
   't1.discarded': 'El (c) m\u00e1s bajo se descarta: {d} s.',
@@ -9615,6 +9738,16 @@ I18N_XLW.es = {
   'total': 'Total',
   'refShort': 'Ref.',
   'minRep': 'Menor repetible',
+  'mean': 'Media',
+  'median': 'Mediana',
+  'medGap': 'Las medianas de los pasos suman {s} s y el ciclo mediano {c} s: las medianas no se suman.',
+  'chartSheet': 'Gr\u00e1fico pasos',
+  'chartTitle': 'Tiempo por paso',
+  'chartSub': 'Una barra por paso, en el orden del ciclo. M\u00e9todo del estudio: {m}.',
+  'chartTime': 'Tiempo (s)',
+  'chartRef': 'ciclo de referencia {n} (tiempo repetible m\u00e1s bajo)',
+  'chartAvg': 'media del paso en los {n} ciclos usados',
+  'chartMed': 'mediana del paso en los {n} ciclos usados',
   'aTxt': 'ciclo sin tareas peri\u00f3dicas',
   'bTxt': 'esperas',
   'cTxt': 'trabajo (a) - (b)',
@@ -9786,7 +9919,7 @@ I18N.cs = {
   'nw.t4.0': '\u00dazk\u00e9 m\u00edsto, zpr\u00e1vy a p\u0159ehr\u00e1va\u010d',
   'nw.d4.0': 'Stroj se po\u010d\u00edt\u00e1 cel\u00fdm cyklem v\u010detn\u011b prostoj\u016f; ve sc\u00e9n\u00e1\u0159i se jeho prostoje \u0159\u00edd\u00ed oper\u00e1tory, kte\u0159\u00ed ho spou\u0161t\u011bj\u00ed, nakl\u00e1daj\u00ed nebo vykl\u00e1daj\u00ed. \u00dazk\u00fdm m\u00edstem je nejvy\u0161\u0161\u00ed sloupec pod sv\u00fdm vlastn\u00edm jm\u00e9nem; nejv\u00edce vyt\u00ed\u017een\u00fd zdroj je uveden zvl\u00e1\u0161\u0165. Kusy za hodinu zaokrouhlen\u00e9 dol\u016f; \u010dasy na kus si zachovaj\u00ed setiny. Zpr\u00e1vy PDF: jen stavy za\u0161krtnut\u00e9 v Porovnat, pojmenovan\u00e9 podle studie a t\u011bchto stav\u016f, VTS-Tool a vts-tool.com v z\u00e1hlav\u00ed, a sc\u00e9n\u00e1\u0159 jako zpr\u00e1va ze simulace z V\u00fdsledk\u016f. Rychlost od 0,25\u00d7 do 4\u00d7 s posuvn\u00edkem a polem, p\u0159ibl\u00ed\u017een\u00ed obrazu a\u017e na 400 %. Str\u00e1nka Zabezpe\u010den\u00ed a soukrom\u00ed pro IT, s jednostr\u00e1nkov\u00fdm listem PDF.',
   'nw.t4.1': 'Kusy/h, \u00fazk\u00e9 m\u00edsto a telefon',
-  'nw.d4.1': 'V\u00fdsledky za\u010d\u00ednaj\u00ed kusy za hodinu: zvolen\u00e1 metoda (nejni\u017e\u0161\u00ed opakovateln\u00fd \u010das, medi\u00e1n nebo pr\u016fm\u011br) na cel\u00e9 cykly v\u010detn\u011b \u010dek\u00e1n\u00ed, potom T1 na pracovn\u00ed obsah. Sloupce vyva\u017eov\u00e1n\u00ed sleduj\u00ed tento cyklus, nebo referen\u010dn\u00ed cyklus tak, jak je. Oper\u00e1tor se u\u017e kv\u016fli \u010dek\u00e1n\u00ed nestane \u00fazk\u00fdm m\u00edstem; dva ukazatele vyv\u00e1\u017eenosti, linky a oper\u00e1tor\u016f. Na telefonu z\u016fst\u00e1v\u00e1 video p\u0159i m\u011b\u0159en\u00ed naho\u0159e a ovl\u00e1d\u00e1n\u00ed na dosah palce. \u201eSmazat \u010dasy\u201c v Protokolu za\u010dne znovu se stejn\u00fdmi \u00fakony.',
+  'nw.d4.1': 'V\u00fdsledky za\u010d\u00ednaj\u00ed kusy za hodinu: zvolen\u00e1 metoda (nejni\u017e\u0161\u00ed opakovateln\u00fd \u010das, medi\u00e1n nebo pr\u016fm\u011br) na cel\u00e9 cykly v\u010detn\u011b \u010dek\u00e1n\u00ed, potom T1 na pracovn\u00ed obsah. Sloupce vyva\u017eov\u00e1n\u00ed sleduj\u00ed tento cyklus, nebo referen\u010dn\u00ed cyklus tak, jak je. Oper\u00e1tor se u\u017e kv\u016fli \u010dek\u00e1n\u00ed nestane \u00fazk\u00fdm m\u00edstem; dva ukazatele vyv\u00e1\u017eenosti, linky a oper\u00e1tor\u016f. Na telefonu z\u016fst\u00e1v\u00e1 video p\u0159i m\u011b\u0159en\u00ed naho\u0159e a ovl\u00e1d\u00e1n\u00ed na dosah palce. \u201eSmazat \u010dasy\u201c v Protokolu za\u010dne znovu se stejn\u00fdmi \u00fakony. Metoda studie nyn\u00ed plat\u00ed v\u0161ude: s pr\u016fm\u011brem nebo medi\u00e1nem bere ka\u017ed\u00fd \u00fakon sv\u016fj pr\u016fm\u011br nebo medi\u00e1n ve V\u00fdsledc\u00edch, vyva\u017eov\u00e1n\u00ed, se\u0161itu a zpr\u00e1v\u011b (standardn\u00ed listy ponech\u00e1vaj\u00ed nejni\u017e\u0161\u00ed opakovateln\u00fd \u010das). Se\u0161it m\u00e1 graf \u00fakon\u016f, jeden sloupec na \u00fakon. P\u0159eveden\u00e9 video z iPhonu si ponech\u00e1 zvuk.',
   'off.fail': 'Offline kopii se nepoda\u0159ilo vytvo\u0159it. Zkontrolujte p\u0159ipojen\u00ed a zkuste to znovu.',
   'off.prep': 'P\u0159ipravuje se offline kopie\u2026',
   'ly11.allDone': 'P\u0159idan\u00e1 pracovi\u0161t\u011b: {n}. P\u0159et\u00e1hn\u011bte je na jejich m\u00edsto.',
@@ -10145,7 +10278,7 @@ I18N.cs = {
   'm.bars': 'Sloupce vyva\u017eov\u00e1n\u00ed',
   'm.bars.out': 'Pou\u017eit\u00fd cyklus',
   'm.bars.ref': 'Referen\u010dn\u00ed cyklus',
-  'm.barsNote': 'Sloupce vyva\u017eov\u00e1n\u00ed a vyt\u00ed\u017een\u00ed: s pou\u017eit\u00fdm cyklem (v\u00fdchoz\u00ed) pr\u00e1ce referen\u010dn\u00edho cyklu a jeho \u010dek\u00e1n\u00ed upraven\u00e1 na pou\u017eit\u00fd cyklus, aby ka\u017ed\u00fd sloupec d\u00e1val kusy za hodinu z V\u00fdsledk\u016f. S referen\u010dn\u00edm cyklem: tento skute\u010dn\u00fd cyklus tak, jak je, \u010dek\u00e1n\u00ed podle m\u011b\u0159en\u00ed.',
+  'm.barsNote': 'Sloupce vyva\u017eov\u00e1n\u00ed a vyt\u00ed\u017een\u00ed: s pou\u017eit\u00fdm cyklem (v\u00fdchoz\u00ed) bere ka\u017ed\u00fd \u00fakon sv\u016fj \u010das podle metody studie (pr\u016fm\u011br, medi\u00e1n nebo referen\u010dn\u00ed cyklus pro nejni\u017e\u0161\u00ed opakovateln\u00fd \u010das) a \u010dek\u00e1n\u00ed dopln\u00ed do pou\u017eit\u00e9ho cyklu, aby ka\u017ed\u00fd sloupec d\u00e1val kusy za hodinu z V\u00fdsledk\u016f. S referen\u010dn\u00edm cyklem: tento skute\u010dn\u00fd cyklus tak, jak je, \u010dek\u00e1n\u00ed podle m\u011b\u0159en\u00ed.',
   'm.avg': 'Pr\u016fm\u011br cykl\u016f',
   'm.med': 'Medi\u00e1n cykl\u016f',
   'm.rep': 'Nejni\u017e\u0161\u00ed opakovateln\u00fd \u010das (standard)',
@@ -10348,7 +10481,7 @@ I18N.cs = {
   'about.p3': 'Zdarma, bez \u00fa\u010dtu, nic se neinstaluje: video z\u016fst\u00e1v\u00e1 ve va\u0161em po\u010d\u00edta\u010di. VTS-Tool je kr\u00e1tk\u00fd n\u00e1zev Video Time Study, na adrese vts-tool.com.',
   've.iphone': 'iPhone: Nastaven\u00ed > Fotoapar\u00e1t > Form\u00e1ty > \u201eNejkompatibiln\u011bj\u0161\u00ed\u201c a Z\u00e1znam videa > \u201eHDR video\u201c vypnout. Jinak web video p\u0159evede.',
   'cv.title': 'Form\u00e1t tohoto videa nen\u00ed pro tento prohl\u00ed\u017ee\u010d vhodn\u00fd, ale lze ho p\u0159ev\u00e9st p\u0159\u00edmo zde.',
-  'cv.text': 'Je to video HEVC, form\u00e1t iPhon\u016f. P\u0159evod prob\u00edh\u00e1 v tomto za\u0159\u00edzen\u00ed: video se nikam neodes\u00edl\u00e1. Trv\u00e1 zhruba tak dlouho jako video, d\u00e9le u dlouh\u00e9ho videa nebo videa ve 4K. P\u0159eveden\u00e9 video m\u00e1 720p p\u0159i 30 sn\u00edmc\u00edch za sekundu, bez zvuku.',
+  'cv.text': 'Je to video HEVC, form\u00e1t iPhon\u016f. P\u0159evod prob\u00edh\u00e1 v tomto za\u0159\u00edzen\u00ed: video se nikam neodes\u00edl\u00e1. Trv\u00e1 zhruba tak dlouho jako video, d\u00e9le u dlouh\u00e9ho videa nebo videa ve 4K. P\u0159eveden\u00e9 video m\u00e1 720p p\u0159i 30 sn\u00edmc\u00edch za sekundu, se zvukem.',
   'cv.cannot': 'Jde o video HEVC, form\u00e1t iPhon\u016f. Tento prohl\u00ed\u017ee\u010d ho zde p\u0159ev\u00e9st neum\u00ed:',
   'cv.hdr': 'Video HDR: po p\u0159evodu mohou barvy p\u016fsobit mdleji. \u010casy se nem\u011bn\u00ed.',
   'cv.tip': 'P\u0159\u00ed\u0161t\u011b na iPhonu: Nastaven\u00ed > Fotoapar\u00e1t > Form\u00e1ty > \u201eNejkompatibiln\u011bj\u0161\u00ed\u201c a Z\u00e1znam videa > \u201eHDR video\u201c vypnout.',
@@ -10408,8 +10541,13 @@ I18N.cs = {
   'res.incomplete': 'Ne\u00fapln\u00fd',
   'res.steps': '\u00dakony',
   'res.stepsNote': 'Jen pou\u017eit\u00e9 cykly (nejv\u00fd\u0161e prvn\u00edch 20 pou\u017eiteln\u00fdch). Sloupec referen\u010dn\u00edho cyklu d\u00e1v\u00e1 \u010das pro listy a pr\u00e1ci pro vyva\u017eov\u00e1n\u00ed.',
+  'res.stepsNoteAvg': 'Jen pou\u017eit\u00e9 cykly (nejv\u00fd\u0161e prvn\u00edch 20 pou\u017eiteln\u00fdch). Ka\u017ed\u00fd \u00fakon bere sv\u016fj pr\u016fm\u011br z cykl\u016f, ve kter\u00fdch se objevuje: je to \u010das vyva\u017eov\u00e1n\u00ed, graf\u016f, se\u0161itu Excel a zpr\u00e1vy. Standardn\u00ed listy ponech\u00e1vaj\u00ed nejni\u017e\u0161\u00ed opakovateln\u00fd \u010das.',
+  'res.stepsNoteMed': 'Jen pou\u017eit\u00e9 cykly (nejv\u00fd\u0161e prvn\u00edch 20 pou\u017eiteln\u00fdch). Ka\u017ed\u00fd \u00fakon bere sv\u016fj medi\u00e1n z cykl\u016f, ve kter\u00fdch se objevuje: je to \u010das vyva\u017eov\u00e1n\u00ed, graf\u016f, se\u0161itu Excel a zpr\u00e1vy. Standardn\u00ed listy ponech\u00e1vaj\u00ed nejni\u017e\u0161\u00ed opakovateln\u00fd \u010das.',
   'res.total': 'Celkem, rovn\u00e1 se (a) cyklu {ref}',
   'res.totalCB': 'Pracovn\u00ed obsah (c) a \u010dek\u00e1n\u00ed (b)',
+  'res.totalAvg': 'Sou\u010det pr\u016fm\u011br\u016f',
+  'res.totalMed': 'Sou\u010det medi\u00e1n\u016f',
+  'res.medGap': 'Medi\u00e1ny \u00fakon\u016f d\u00e1vaj\u00ed dohromady {s} s, medi\u00e1nov\u00fd cyklus {c} s: medi\u00e1ny se nes\u010d\u00edtaj\u00ed.',
   'th.cycle': 'Cyklus',
   'th.start': 'Za\u010d\u00e1tek',
   'th.cycleTime': '\u010cas cyklu',
@@ -10419,6 +10557,7 @@ I18N.cs = {
   'th.used': 'Pou\u017eito',
   'th.step': '\u00dakon',
   'th.median': 'Medi\u00e1n',
+  'th.mean': 'Pr\u016fm\u011br',
   'th.minRep': 'Min. opakovateln\u00fd',
   't1.single': 'T1 = {v} s (jen jeden pou\u017eiteln\u00fd cyklus).',
   't1.discarded': 'Nejni\u017e\u0161\u00ed (c) vynech\u00e1n: {d} s.',
@@ -11397,6 +11536,16 @@ I18N_XLW.cs = {
   'total': 'Celkem',
   'refShort': 'Ref.',
   'minRep': 'Nejni\u017e\u0161\u00ed opakovateln\u00fd',
+  'mean': 'Pr\u016fm\u011br',
+  'median': 'Medi\u00e1n',
+  'medGap': 'Medi\u00e1ny \u00fakon\u016f d\u00e1vaj\u00ed dohromady {s} s, medi\u00e1nov\u00fd cyklus {c} s: medi\u00e1ny se nes\u010d\u00edtaj\u00ed.',
+  'chartSheet': 'Graf \u00fakon\u016f',
+  'chartTitle': '\u010cas \u00fakon\u016f',
+  'chartSub': 'Jeden sloupec na \u00fakon, v po\u0159ad\u00ed cyklu. Metoda studie: {m}.',
+  'chartTime': '\u010cas (s)',
+  'chartRef': 'referen\u010dn\u00ed cyklus {n} (nejni\u017e\u0161\u00ed opakovateln\u00fd \u010das)',
+  'chartAvg': 'pr\u016fm\u011br \u00fakonu z {n} pou\u017eit\u00fdch cykl\u016f',
+  'chartMed': 'medi\u00e1n \u00fakonu z {n} pou\u017eit\u00fdch cykl\u016f',
   'aTxt': 'cyklus bez periodick\u00fdch \u010dinnost\u00ed',
   'bTxt': '\u010dek\u00e1n\u00ed',
   'cTxt': 'pr\u00e1ce (a) - (b)',
@@ -11568,7 +11717,7 @@ I18N.it = {
   'nw.t4.0': 'Collo di bottiglia, report e lettore',
   'nw.d4.0': 'Una macchina conta tutto il suo ciclo, fermi compresi; in uno scenario i suoi fermi seguono gli operatori che la avviano, la caricano o la scaricano. Il collo di bottiglia \u00e8 la barra pi\u00f9 alta, con il suo nome; la risorsa pi\u00f9 carica \u00e8 indicata a parte. Pezzi all\u2019ora arrotondati per difetto; i tempi per pezzo mantengono i centesimi. Report PDF: solo gli stati spuntati in Confronta, intitolati con lo studio e questi stati, VTS-Tool e vts-tool.com in testa, e uno scenario come report di simulazione dai Risultati. Velocit\u00e0 da 0,25\u00d7 a 4\u00d7 con un cursore e un campo, zoom sull\u2019immagine fino al 400%. Una pagina Sicurezza e privacy per l\u2019IT, con la sua scheda PDF di una pagina.',
   'nw.t4.1': 'Pezzi/h, collo di bottiglia e telefono',
-  'nw.d4.1': 'I Risultati iniziano con i pezzi all\'ora: il metodo scelto (tempo ripetibile pi\u00f9 basso, mediana o media) sui cicli completi, attese comprese, poi T1 sul contenuto di lavoro. Le barre del bilanciamento seguono quel ciclo, o il ciclo di riferimento cos\u00ec com\'\u00e8. Un operatore non diventa pi\u00f9 collo di bottiglia per le sue attese; due indicatori di bilanciamento, linea e operatori. Sul telefono il video resta in alto mentre cronometri, con i comandi a portata di pollice. \u00abCancella i tempi\u00bb, nel Registro, ricomincia con le stesse fasi.',
+  'nw.d4.1': 'I Risultati iniziano con i pezzi all\'ora: il metodo scelto (tempo ripetibile pi\u00f9 basso, mediana o media) sui cicli completi, attese comprese, poi T1 sul contenuto di lavoro. Le barre del bilanciamento seguono quel ciclo, o il ciclo di riferimento cos\u00ec com\'\u00e8. Un operatore non diventa pi\u00f9 collo di bottiglia per le sue attese; due indicatori di bilanciamento, linea e operatori. Sul telefono il video resta in alto mentre cronometri, con i comandi a portata di pollice. \u00abCancella i tempi\u00bb, nel Registro, ricomincia con le stesse fasi. Il metodo dello studio ora vale ovunque: con la media o la mediana, ogni fase prende la sua media o la sua mediana nei Risultati, nel bilanciamento, nella cartella e nel report (i fogli standard mantengono il tempo ripetibile pi\u00f9 basso). La cartella ha un grafico delle fasi, una barra per fase. Un video iPhone convertito mantiene l\u2019audio.',
   'off.fail': 'Non \u00e8 stato possibile creare la copia offline. Controlla la connessione e riprova.',
   'off.prep': 'Preparazione della copia offline\u2026',
   'ly11.allDone': 'Postazioni aggiunte: {n}. Trascinale al loro posto.',
@@ -11919,7 +12068,7 @@ I18N.it = {
   'm.bars': 'Barre del bilanciamento',
   'm.bars.out': 'Ciclo usato',
   'm.bars.ref': 'Ciclo di riferimento',
-  'm.barsNote': 'Barre del bilanciamento e del carico: con il ciclo usato (predefinito), il lavoro del ciclo di riferimento e le sue attese portate al ciclo usato, cos\u00ec ogni barra d\u00e0 i pezzi all\'ora dei Risultati. Con il ciclo di riferimento: quel ciclo reale cos\u00ec com\'\u00e8, attese come misurate.',
+  'm.barsNote': 'Barre del bilanciamento e del carico: con il ciclo usato (predefinito), ogni fase prende il suo tempo secondo il metodo dello studio (media, mediana o ciclo di riferimento per il tempo ripetibile pi\u00f9 basso) e le attese completano fino al ciclo usato, cos\u00ec ogni barra d\u00e0 i pezzi all\u2019ora dei Risultati. Con il ciclo di riferimento: quel ciclo reale cos\u00ec com\u2019\u00e8, attese come misurate.',
   'm.avg': 'Media dei cicli',
   'm.med': 'Mediana dei cicli',
   'm.rep': 'Tempo ripetibile pi\u00f9 basso (standard)',
@@ -12118,7 +12267,7 @@ I18N.it = {
   'about.p3': 'Gratis, senza account, niente da installare: il video resta sul tuo computer. VTS-Tool \u00e8 il nome breve di Video Time Study, all\u2019indirizzo vts-tool.com.',
   've.iphone': 'iPhone: Impostazioni > Fotocamera > Formati > \u201cPi\u00f9 compatibile\u201d e Registra video > \u201cVideo HDR\u201d disattivato. Altrimenti il sito converte il video.',
   'cv.title': 'Il formato di questo video non \u00e8 adatto a questo browser, ma si pu\u00f2 convertire qui.',
-  'cv.text': '\u00c8 un video HEVC, il formato degli iPhone. La conversione avviene su questo dispositivo: il video non viene inviato da nessuna parte. Dura pi\u00f9 o meno quanto il video, di pi\u00f9 se \u00e8 lungo o in 4K. Il video convertito \u00e8 in 720p a 30 fotogrammi al secondo, senza audio.',
+  'cv.text': '\u00c8 un video HEVC, il formato degli iPhone. La conversione avviene su questo dispositivo: il video non viene inviato da nessuna parte. Dura pi\u00f9 o meno quanto il video, di pi\u00f9 se \u00e8 lungo o in 4K. Il video convertito \u00e8 in 720p a 30 fotogrammi al secondo, con l\u2019audio.',
   'cv.cannot': '\u00c8 un video HEVC, il formato degli iPhone. Questo browser non pu\u00f2 convertirlo qui:',
   'cv.hdr': 'Video HDR: dopo la conversione i colori possono sembrare pi\u00f9 spenti. I tempi non cambiano.',
   'cv.tip': 'La prossima volta sull\u2019iPhone: Impostazioni > Fotocamera > Formati > \u201cPi\u00f9 compatibile\u201d e Registra video > \u201cVideo HDR\u201d disattivato.',
@@ -12176,8 +12325,13 @@ I18N.it = {
   'res.incomplete': 'Incompleto',
   'res.steps': 'Fasi',
   'res.stepsNote': 'Solo i cicli usati (al massimo i primi 20 utilizzabili). La colonna ciclo di riferimento d\u00e0 il tempo dei fogli e il lavoro del bilanciamento.',
+  'res.stepsNoteAvg': 'Solo i cicli usati (al massimo i primi 20 utilizzabili). Ogni fase prende la sua media sui cicli in cui compare: \u00e8 il tempo del bilanciamento, dei grafici, della cartella Excel e del report. I fogli standard mantengono il tempo ripetibile pi\u00f9 basso.',
+  'res.stepsNoteMed': 'Solo i cicli usati (al massimo i primi 20 utilizzabili). Ogni fase prende la sua mediana sui cicli in cui compare: \u00e8 il tempo del bilanciamento, dei grafici, della cartella Excel e del report. I fogli standard mantengono il tempo ripetibile pi\u00f9 basso.',
   'res.total': 'Totale, uguale ad (a) di {ref}',
   'res.totalCB': 'Contenuto di lavoro (c) e attesa (b)',
+  'res.totalAvg': 'Totale delle medie',
+  'res.totalMed': 'Totale delle mediane',
+  'res.medGap': 'Le mediane delle fasi sommano {s} s, il ciclo mediano {c} s: le mediane non si sommano.',
   'th.cycle': 'Ciclo',
   'th.start': 'Inizio',
   'th.cycleTime': 'Tempo ciclo',
@@ -12187,6 +12341,7 @@ I18N.it = {
   'th.used': 'Usato',
   'th.step': 'Fase',
   'th.median': 'Mediana',
+  'th.mean': 'Media',
   'th.minRep': 'Min. ripetibile',
   't1.single': 'T1 = {v} s (un solo ciclo utilizzabile).',
   't1.discarded': '(c) pi\u00f9 basso scartato: {d} s.',
@@ -13154,6 +13309,16 @@ I18N_XLW.it = {
   'total': 'Totale',
   'refShort': 'Rif.',
   'minRep': 'Ripetibile pi\u00f9 basso',
+  'mean': 'Media',
+  'median': 'Mediana',
+  'medGap': 'Le mediane delle fasi sommano {s} s, il ciclo mediano {c} s: le mediane non si sommano.',
+  'chartSheet': 'Grafico fasi',
+  'chartTitle': 'Tempo per fase',
+  'chartSub': 'Una barra per fase, nell\u2019ordine del ciclo. Metodo dello studio: {m}.',
+  'chartTime': 'Tempo (s)',
+  'chartRef': 'ciclo di riferimento {n} (tempo ripetibile pi\u00f9 basso)',
+  'chartAvg': 'media della fase sui {n} cicli usati',
+  'chartMed': 'mediana della fase sui {n} cicli usati',
   'aTxt': 'ciclo senza attivit\u00e0 periodiche',
   'bTxt': 'attese',
   'cTxt': 'lavoro (a) - (b)',
@@ -13325,7 +13490,7 @@ I18N.pl = {
   'nw.t4.0': 'W\u0105skie gard\u0142o, raporty i odtwarzacz',
   'nw.d4.0': 'Maszyna liczy si\u0119 ca\u0142ym cyklem, z postojami; w scenariuszu jej postoje zale\u017c\u0105 od operator\u00f3w, kt\u00f3rzy j\u0105 uruchamiaj\u0105, \u0142aduj\u0105 lub roz\u0142adowuj\u0105. W\u0105skie gard\u0142o to najwy\u017cszy s\u0142upek pod w\u0142asn\u0105 nazw\u0105; najbardziej obci\u0105\u017cony zas\u00f3b podano osobno. Sztuki na godzin\u0119 zaokr\u0105glone w d\u00f3\u0142; czasy na sztuk\u0119 zachowuj\u0105 setne cz\u0119\u015bci. Raporty PDF: tylko stany zaznaczone w Por\u00f3wnaj, nazwane wed\u0142ug analizy i tych stan\u00f3w, VTS-Tool i vts-tool.com w nag\u0142\u00f3wku, oraz scenariusz jako raport z symulacji z Wynik\u00f3w. Pr\u0119dko\u015b\u0107 od 0,25\u00d7 do 4\u00d7 z suwakiem i polem, powi\u0119kszenie obrazu do 400%. Strona Bezpiecze\u0144stwo i prywatno\u015b\u0107 dla IT, z jednostronicow\u0105 kart\u0105 PDF.',
   'nw.t4.1': 'Sztuki na godzin\u0119, w\u0105skie gard\u0142o, telefon',
-  'nw.d4.1': 'Wyniki zaczynaj\u0105 si\u0119 od sztuk na godzin\u0119: wybrana metoda (najni\u017cszy powtarzalny czas, mediana lub \u015brednia) na ca\u0142ych cyklach z oczekiwaniem, potem T1 na zawarto\u015bci pracy. S\u0142upki balansowania pod\u0105\u017caj\u0105 za tym cyklem albo pokazuj\u0105 cykl referencyjny bez zmian. Operator nie staje si\u0119 ju\u017c w\u0105skim gard\u0142em przez swoje oczekiwanie; dwa wska\u017aniki zr\u00f3wnowa\u017cenia, linii i operator\u00f3w. Na telefonie wideo zostaje u g\u00f3ry podczas pomiaru, a sterowanie jest w zasi\u0119gu kciuka. \u201eWyczy\u015b\u0107 czasy\u201d w Dzienniku zaczyna od nowa z tymi samymi etapami.',
+  'nw.d4.1': 'Wyniki zaczynaj\u0105 si\u0119 od sztuk na godzin\u0119: wybrana metoda (najni\u017cszy powtarzalny czas, mediana lub \u015brednia) na ca\u0142ych cyklach z oczekiwaniem, potem T1 na zawarto\u015bci pracy. S\u0142upki balansowania pod\u0105\u017caj\u0105 za tym cyklem albo pokazuj\u0105 cykl referencyjny bez zmian. Operator nie staje si\u0119 ju\u017c w\u0105skim gard\u0142em przez swoje oczekiwanie; dwa wska\u017aniki zr\u00f3wnowa\u017cenia, linii i operator\u00f3w. Na telefonie wideo zostaje u g\u00f3ry podczas pomiaru, a sterowanie jest w zasi\u0119gu kciuka. \u201eWyczy\u015b\u0107 czasy\u201d w Dzienniku zaczyna od nowa z tymi samymi etapami. Metoda badania obowi\u0105zuje teraz wsz\u0119dzie: przy \u015bredniej lub medianie ka\u017cdy etap bierze swoj\u0105 \u015bredni\u0105 lub median\u0119 w Wynikach, balansowaniu, skoroszycie i raporcie (arkusze standardowe zachowuj\u0105 najni\u017cszy powtarzalny czas). Skoroszyt ma wykres etap\u00f3w, jeden s\u0142upek na etap. Przekonwertowane wideo z iPhone\u2019a zachowuje d\u017awi\u0119k.',
   'off.fail': 'Nie uda\u0142o si\u0119 utworzy\u0107 kopii offline. Sprawd\u017a po\u0142\u0105czenie i spr\u00f3buj ponownie.',
   'off.prep': 'Przygotowanie kopii offline\u2026',
   'ly11.allDone': 'Dodane stanowiska: {n}. Przeci\u0105gnij je na ich miejsce.',
@@ -13684,7 +13849,7 @@ I18N.pl = {
   'm.bars': 'S\u0142upki balansowania',
   'm.bars.out': 'U\u017cyty cykl',
   'm.bars.ref': 'Cykl referencyjny',
-  'm.barsNote': 'S\u0142upki balansowania i obci\u0105\u017cenia: z u\u017cytym cyklem (domy\u015blnie) praca cyklu referencyjnego i jego oczekiwanie dopasowane do u\u017cytego cyklu, aby ka\u017cdy s\u0142upek dawa\u0142 sztuki na godzin\u0119 z Wynik\u00f3w. Z cyklem referencyjnym: ten rzeczywisty cykl bez zmian, oczekiwanie jak zmierzono.',
+  'm.barsNote': 'S\u0142upki balansowania i obci\u0105\u017cenia: z u\u017cytym cyklem (domy\u015blnie) ka\u017cdy etap bierze sw\u00f3j czas wed\u0142ug metody badania (\u015brednia, mediana lub cykl referencyjny dla najni\u017cszego powtarzalnego czasu), a oczekiwanie uzupe\u0142nia do u\u017cytego cyklu, aby ka\u017cdy s\u0142upek dawa\u0142 sztuki na godzin\u0119 z Wynik\u00f3w. Z cyklem referencyjnym: ten rzeczywisty cykl bez zmian, oczekiwanie jak zmierzono.',
   'm.avg': '\u015arednia z cykli',
   'm.med': 'Mediana z cykli',
   'm.rep': 'Najni\u017cszy powtarzalny czas (standard)',
@@ -13887,7 +14052,7 @@ I18N.pl = {
   'about.p3': 'Za darmo, bez konta, nic do instalowania: wideo zostaje na Twoim komputerze. VTS-Tool to kr\u00f3tka nazwa Video Time Study, pod adresem vts-tool.com.',
   've.iphone': 'iPhone: Ustawienia > Aparat > Formaty > \u201eNajbardziej zgodne\u201d oraz Nagrywanie wideo > \u201eWideo HDR\u201d wy\u0142\u0105czone. W przeciwnym razie strona przekonwertuje wideo.',
   'cv.title': 'Format tego wideo nie pasuje do tej przegl\u0105darki, ale mo\u017cna go przekonwertowa\u0107 tutaj.',
-  'cv.text': 'To wideo HEVC, format iPhone\u2019\u00f3w. Konwersja odbywa si\u0119 na tym urz\u0105dzeniu: wideo nie jest nigdzie wysy\u0142ane. Trwa mniej wi\u0119cej tyle, ile samo wideo, d\u0142u\u017cej przy d\u0142ugim wideo lub w 4K. Przekonwertowane wideo ma 720p i 30 klatek na sekund\u0119, bez d\u017awi\u0119ku.',
+  'cv.text': 'To wideo HEVC, format iPhone\u2019\u00f3w. Konwersja odbywa si\u0119 na tym urz\u0105dzeniu: wideo nie jest nigdzie wysy\u0142ane. Trwa mniej wi\u0119cej tyle, ile samo wideo, d\u0142u\u017cej przy d\u0142ugim wideo lub w 4K. Przekonwertowane wideo ma 720p i 30 klatek na sekund\u0119, z d\u017awi\u0119kiem.',
   'cv.cannot': 'To wideo HEVC, format iPhone\u2019\u00f3w. Ta przegl\u0105darka nie mo\u017ce go tutaj przekonwertowa\u0107:',
   'cv.hdr': 'Wideo HDR: po konwersji kolory mog\u0105 wygl\u0105da\u0107 bledziej. Czasy si\u0119 nie zmieniaj\u0105.',
   'cv.tip': 'Nast\u0119pnym razem na iPhonie: Ustawienia > Aparat > Formaty > \u201eNajbardziej zgodne\u201d oraz Nagrywanie wideo > \u201eWideo HDR\u201d wy\u0142\u0105czone.',
@@ -13947,8 +14112,13 @@ I18N.pl = {
   'res.incomplete': 'Niepe\u0142ny',
   'res.steps': 'Etapy',
   'res.stepsNote': 'Tylko u\u017cyte cykle (najwy\u017cej pierwsze 20 u\u017cytecznych). Kolumna cyklu referencyjnego daje czas do arkuszy i prac\u0119 do balansowania.',
+  'res.stepsNoteAvg': 'Tylko u\u017cyte cykle (najwy\u017cej pierwsze 20 u\u017cytecznych). Ka\u017cdy etap bierze swoj\u0105 \u015bredni\u0105 z cykli, w kt\u00f3rych wyst\u0119puje: to czas balansowania, wykres\u00f3w, skoroszytu Excel i raportu. Arkusze standardowe zachowuj\u0105 najni\u017cszy powtarzalny czas.',
+  'res.stepsNoteMed': 'Tylko u\u017cyte cykle (najwy\u017cej pierwsze 20 u\u017cytecznych). Ka\u017cdy etap bierze swoj\u0105 median\u0119 z cykli, w kt\u00f3rych wyst\u0119puje: to czas balansowania, wykres\u00f3w, skoroszytu Excel i raportu. Arkusze standardowe zachowuj\u0105 najni\u017cszy powtarzalny czas.',
   'res.total': 'Suma, r\u00f3wna (a) cyklu {ref}',
   'res.totalCB': 'Zawarto\u015b\u0107 pracy (c) i oczekiwanie (b)',
+  'res.totalAvg': 'Suma \u015brednich',
+  'res.totalMed': 'Suma median',
+  'res.medGap': 'Mediany etap\u00f3w daj\u0105 razem {s} s, cykl medianowy {c} s: mediany si\u0119 nie sumuj\u0105.',
   'th.cycle': 'Cykl',
   'th.start': 'Pocz\u0105tek',
   'th.cycleTime': 'Czas cyklu',
@@ -13958,6 +14128,7 @@ I18N.pl = {
   'th.used': 'U\u017cyty',
   'th.step': 'Etap',
   'th.median': 'Mediana',
+  'th.mean': '\u015arednia',
   'th.minRep': 'Min. powtarzalny',
   't1.single': 'T1 = {v} s (tylko jeden u\u017cyteczny cykl).',
   't1.discarded': 'Najni\u017csze (c) pomini\u0119te: {d} s.',
@@ -14936,6 +15107,16 @@ I18N_XLW.pl = {
   'total': 'Suma',
   'refShort': 'Ref.',
   'minRep': 'Najni\u017cszy powtarzalny',
+  'mean': '\u015arednia',
+  'median': 'Mediana',
+  'medGap': 'Mediany etap\u00f3w daj\u0105 razem {s} s, cykl medianowy {c} s: mediany si\u0119 nie sumuj\u0105.',
+  'chartSheet': 'Wykres etap\u00f3w',
+  'chartTitle': 'Czas na etap',
+  'chartSub': 'Jeden s\u0142upek na etap, w kolejno\u015bci cyklu. Metoda badania: {m}.',
+  'chartTime': 'Czas (s)',
+  'chartRef': 'cykl referencyjny {n} (najni\u017cszy powtarzalny czas)',
+  'chartAvg': '\u015brednia etapu z {n} u\u017cytych cykli',
+  'chartMed': 'mediana etapu z {n} u\u017cytych cykli',
   'aTxt': 'cykl bez czynno\u015bci okresowych',
   'bTxt': 'oczekiwania',
   'cTxt': 'praca (a) - (b)',
@@ -15107,7 +15288,7 @@ I18N.pt = {
   'nw.t4.0': 'Gargalo, relat\u00f3rios e player',
   'nw.d4.0': 'Uma m\u00e1quina conta todo o seu ciclo, paradas inclu\u00eddas; num cen\u00e1rio as paradas acompanham os operadores que a ligam, carregam ou descarregam. O gargalo \u00e9 a barra mais alta, com o seu pr\u00f3prio nome; o recurso mais carregado aparece \u00e0 parte. Pe\u00e7as por hora arredondadas para baixo; os tempos por pe\u00e7a mant\u00eam os cent\u00e9simos. Relat\u00f3rios PDF: s\u00f3 os estados marcados em Comparar, com o nome do estudo e desses estados, VTS-Tool e vts-tool.com no cabe\u00e7alho, e um cen\u00e1rio como relat\u00f3rio de simula\u00e7\u00e3o a partir de Resultados. Velocidade de 0,25\u00d7 a 4\u00d7 com um controle deslizante e um campo, zoom na imagem at\u00e9 400%. Uma p\u00e1gina Seguran\u00e7a e privacidade para a TI, com a sua ficha PDF de uma p\u00e1gina.',
   'nw.t4.1': 'Pe\u00e7as por hora, gargalo e celular',
-  'nw.d4.1': 'Os Resultados come\u00e7am pelas pe\u00e7as por hora: o m\u00e9todo escolhido (menor tempo repet\u00edvel, mediana ou m\u00e9dia) nos ciclos completos, esperas inclu\u00eddas, e depois o T1 no conte\u00fado de trabalho. As barras do balanceamento seguem esse ciclo, ou o ciclo de refer\u00eancia como est\u00e1. Um operador n\u00e3o vira mais gargalo por causa das esperas; dois indicadores de balanceamento, linha e operadores. No celular, o v\u00eddeo fica no alto enquanto voc\u00ea cronometra, com os controles ao alcance do polegar. \u201cApagar os tempos\u201d, no Registro, recome\u00e7a com as mesmas etapas.',
+  'nw.d4.1': 'Os Resultados come\u00e7am pelas pe\u00e7as por hora: o m\u00e9todo escolhido (menor tempo repet\u00edvel, mediana ou m\u00e9dia) nos ciclos completos, esperas inclu\u00eddas, e depois o T1 no conte\u00fado de trabalho. As barras do balanceamento seguem esse ciclo, ou o ciclo de refer\u00eancia como est\u00e1. Um operador n\u00e3o vira mais gargalo por causa das esperas; dois indicadores de balanceamento, linha e operadores. No celular, o v\u00eddeo fica no alto enquanto voc\u00ea cronometra, com os controles ao alcance do polegar. \u201cApagar os tempos\u201d, no Registro, recome\u00e7a com as mesmas etapas. O m\u00e9todo do estudo vale agora em toda parte: com a m\u00e9dia ou a mediana, cada etapa toma a sua m\u00e9dia ou a sua mediana em Resultados, no balanceamento, na pasta e no relat\u00f3rio (as planilhas padr\u00e3o mant\u00eam o menor tempo repet\u00edvel). A pasta tem um gr\u00e1fico das etapas, uma barra por etapa. Um v\u00eddeo de iPhone convertido mant\u00e9m o som.',
   'off.fail': 'N\u00e3o foi poss\u00edvel fazer a c\u00f3pia offline. Verifique a conex\u00e3o e tente de novo.',
   'off.prep': 'Preparando a c\u00f3pia offline\u2026',
   'ly11.allDone': 'Postos adicionados: {n}. Arraste-os para o seu lugar.',
@@ -15458,7 +15639,7 @@ I18N.pt = {
   'm.bars': 'Barras do balanceamento',
   'm.bars.out': 'Ciclo usado',
   'm.bars.ref': 'Ciclo de refer\u00eancia',
-  'm.barsNote': 'Barras do balanceamento e da carga: com o ciclo usado (padr\u00e3o), o trabalho do ciclo de refer\u00eancia e suas esperas levadas ao ciclo usado, para que cada barra d\u00ea as pe\u00e7as por hora de Resultados. Com o ciclo de refer\u00eancia: esse ciclo real como est\u00e1, esperas como medidas.',
+  'm.barsNote': 'Barras do balanceamento e da carga: com o ciclo usado (padr\u00e3o), cada etapa toma o seu tempo segundo o m\u00e9todo do estudo (m\u00e9dia, mediana ou ciclo de refer\u00eancia para o menor tempo repet\u00edvel) e as esperas completam at\u00e9 o ciclo usado, para que cada barra d\u00ea as pe\u00e7as por hora de Resultados. Com o ciclo de refer\u00eancia: esse ciclo real como est\u00e1, esperas como medidas.',
   'm.avg': 'M\u00e9dia dos ciclos',
   'm.med': 'Mediana dos ciclos',
   'm.rep': 'Menor tempo repet\u00edvel (padr\u00e3o)',
@@ -15657,7 +15838,7 @@ I18N.pt = {
   'about.p3': 'Gr\u00e1tis, sem conta, nada para instalar: o v\u00eddeo fica no seu computador. VTS-Tool \u00e9 o nome curto do Video Time Study, no endere\u00e7o vts-tool.com.',
   've.iphone': 'iPhone: Ajustes > C\u00e2mera > Formatos > \u201cMais Compat\u00edvel\u201d e Gravar V\u00eddeo > \u201cV\u00eddeo HDR\u201d desativado. Sen\u00e3o, o site converte o v\u00eddeo.',
   'cv.title': 'O formato deste v\u00eddeo n\u00e3o \u00e9 adequado a este navegador, mas ele pode ser convertido aqui.',
-  'cv.text': '\u00c9 um v\u00eddeo HEVC, o formato dos iPhones. A convers\u00e3o \u00e9 feita neste aparelho: o v\u00eddeo n\u00e3o \u00e9 enviado para lugar nenhum. Leva mais ou menos o tempo do v\u00eddeo, mais se ele for longo ou em 4K. O v\u00eddeo convertido fica em 720p a 30 quadros por segundo, sem o som.',
+  'cv.text': '\u00c9 um v\u00eddeo HEVC, o formato dos iPhones. A convers\u00e3o \u00e9 feita neste aparelho: o v\u00eddeo n\u00e3o \u00e9 enviado para lugar nenhum. Leva mais ou menos o tempo do v\u00eddeo, mais se ele for longo ou em 4K. O v\u00eddeo convertido fica em 720p a 30 quadros por segundo, com o som.',
   'cv.cannot': '\u00c9 um v\u00eddeo HEVC, o formato dos iPhones. Este navegador n\u00e3o consegue convert\u00ea-lo aqui:',
   'cv.hdr': 'V\u00eddeo HDR: depois da convers\u00e3o, as cores podem parecer mais apagadas. Os tempos n\u00e3o mudam.',
   'cv.tip': 'Da pr\u00f3xima vez no iPhone: Ajustes > C\u00e2mera > Formatos > \u201cMais Compat\u00edvel\u201d e Gravar V\u00eddeo > \u201cV\u00eddeo HDR\u201d desativado.',
@@ -15715,8 +15896,13 @@ I18N.pt = {
   'res.incomplete': 'Incompleto',
   'res.steps': 'Etapas',
   'res.stepsNote': 'Somente os ciclos usados (no m\u00e1ximo os 20 primeiros utiliz\u00e1veis). A coluna ciclo de refer\u00eancia d\u00e1 o tempo das planilhas e o trabalho do balanceamento.',
+  'res.stepsNoteAvg': 'Somente os ciclos usados (no m\u00e1ximo os 20 primeiros utiliz\u00e1veis). Cada etapa toma a sua m\u00e9dia nos ciclos em que aparece: \u00e9 o tempo do balanceamento, dos gr\u00e1ficos, da pasta Excel e do relat\u00f3rio. As planilhas padr\u00e3o mant\u00eam o menor tempo repet\u00edvel.',
+  'res.stepsNoteMed': 'Somente os ciclos usados (no m\u00e1ximo os 20 primeiros utiliz\u00e1veis). Cada etapa toma a sua mediana nos ciclos em que aparece: \u00e9 o tempo do balanceamento, dos gr\u00e1ficos, da pasta Excel e do relat\u00f3rio. As planilhas padr\u00e3o mant\u00eam o menor tempo repet\u00edvel.',
   'res.total': 'Total, igual a (a) de {ref}',
   'res.totalCB': 'Conte\u00fado de trabalho (c) e espera (b)',
+  'res.totalAvg': 'Total das m\u00e9dias',
+  'res.totalMed': 'Total das medianas',
+  'res.medGap': 'As medianas das etapas somam {s} s e o ciclo mediano {c} s: medianas n\u00e3o se somam.',
   'th.cycle': 'Ciclo',
   'th.start': 'In\u00edcio',
   'th.cycleTime': 'Tempo de ciclo',
@@ -15726,6 +15912,7 @@ I18N.pt = {
   'th.used': 'Usado',
   'th.step': 'Etapa',
   'th.median': 'Mediana',
+  'th.mean': 'M\u00e9dia',
   'th.minRep': 'M\u00edn. repet\u00edvel',
   't1.single': 'T1 = {v} s (apenas um ciclo utiliz\u00e1vel).',
   't1.discarded': 'Menor (c) descartado: {d} s.',
@@ -16693,6 +16880,16 @@ I18N_XLW.pt = {
   'total': 'Total',
   'refShort': 'Ref.',
   'minRep': 'Menor repet\u00edvel',
+  'mean': 'M\u00e9dia',
+  'median': 'Mediana',
+  'medGap': 'As medianas das etapas somam {s} s e o ciclo mediano {c} s: medianas n\u00e3o se somam.',
+  'chartSheet': 'Gr\u00e1fico etapas',
+  'chartTitle': 'Tempo por etapa',
+  'chartSub': 'Uma barra por etapa, na ordem do ciclo. M\u00e9todo do estudo: {m}.',
+  'chartTime': 'Tempo (s)',
+  'chartRef': 'ciclo de refer\u00eancia {n} (menor tempo repet\u00edvel)',
+  'chartAvg': 'm\u00e9dia da etapa nos {n} ciclos usados',
+  'chartMed': 'mediana da etapa nos {n} ciclos usados',
   'aTxt': 'ciclo sem tarefas peri\u00f3dicas',
   'bTxt': 'esperas',
   'cTxt': 'trabalho (a) - (b)',
@@ -17308,16 +17505,33 @@ I18N_EX.pt = { names: {
     });
     html += '</tbody></table></div></div>';
 
-    html += '<div class="sec"><h2>' + esc(T('res.steps')) + '</h2><p class="note">' + esc(T('res.stepsNote')) + '</p>' +
-      '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>' + esc(T('steps.h.code')) + '</th><th>' + esc(T('th.step')) + '</th><th>' + esc(T('steps.h.type')) + '</th><th class="num col-ref">' + esc(T('res.ref')) + '</th><th class="num">n</th><th class="num">Min</th><th class="num">' + esc(T('th.median')) + '</th><th class="num">Max</th><th class="num">' + esc(T('th.minRep')) + '</th><th class="num">' + esc(T('steps.h.dist')) + '</th></tr></thead><tbody>';
-    a.steps.forEach(function (s) {
-      html += '<tr><td>' + esc(s.code) + '</td><td class="wrap">' + esc(s.name) + '</td><td>' + swatch(s.type) + esc(L.typeLabel(s.type)) + '</td><td class="num col-ref">' + fmtS(s.ref) + '</td>' +
-        '<td class="num">' + s.n + '</td><td class="num">' + fmtS(s.min) + '</td><td class="num">' + fmtS(s.med) + '</td><td class="num">' + fmtS(s.max) + '</td>' +
-        '<td class="num">' + (s.minRep == null ? '–' : fmtS(s.minRep)) + '</td><td class="num">' + (s.dist == null ? '' : esc(dec1(s.dist))) + '</td></tr>';
-    });
-    if (ref) {
-      html += '<tr class="total"><td colspan="3">' + esc(T('res.total', { ref: 'C' + ref.n })) + '</td><td class="num col-ref">' + fmtS(a.refTotal) + '</td><td colspan="6"></td></tr>' +
-        '<tr class="total"><td colspan="3">' + esc(T('res.totalCB')) + '</td><td class="num col-ref">' + fmtS(a.refWork) + ' / ' + fmtS(a.refWait) + '</td><td colspan="6"></td></tr>';
+    // 4.1: the steps with the time of the method of the study. Lowest repeatable time: the reference cycle, as before;
+    // mean or median: each step with its mean or its median, the time of the balancing, the charts, the workbook and
+    // the report (the standard sheets keep the lowest repeatable time)
+    if (a.basis !== 'avg' && a.basis !== 'med') {
+      html += '<div class="sec"><h2>' + esc(T('res.steps')) + '</h2><p class="note">' + esc(T('res.stepsNote')) + '</p>' +
+        '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>' + esc(T('steps.h.code')) + '</th><th>' + esc(T('th.step')) + '</th><th>' + esc(T('steps.h.type')) + '</th><th class="num col-ref">' + esc(T('res.ref')) + '</th><th class="num">n</th><th class="num">Min</th><th class="num">' + esc(T('th.median')) + '</th><th class="num">Max</th><th class="num">' + esc(T('th.minRep')) + '</th><th class="num">' + esc(T('steps.h.dist')) + '</th></tr></thead><tbody>';
+      a.steps.forEach(function (s) {
+        html += '<tr><td>' + esc(s.code) + '</td><td class="wrap">' + esc(s.name) + '</td><td>' + swatch(s.type) + esc(L.typeLabel(s.type)) + '</td><td class="num col-ref">' + fmtS(s.ref) + '</td>' +
+          '<td class="num">' + s.n + '</td><td class="num">' + fmtS(s.min) + '</td><td class="num">' + fmtS(s.med) + '</td><td class="num">' + fmtS(s.max) + '</td>' +
+          '<td class="num">' + (s.minRep == null ? '–' : fmtS(s.minRep)) + '</td><td class="num">' + (s.dist == null ? '' : esc(dec1(s.dist))) + '</td></tr>';
+      });
+      if (ref) {
+        html += '<tr class="total"><td colspan="3">' + esc(T('res.total', { ref: 'C' + ref.n })) + '</td><td class="num col-ref">' + fmtS(a.refTotal) + '</td><td colspan="6"></td></tr>' +
+          '<tr class="total"><td colspan="3">' + esc(T('res.totalCB')) + '</td><td class="num col-ref">' + fmtS(a.refWork) + ' / ' + fmtS(a.refWait) + '</td><td colspan="6"></td></tr>';
+      }
+    } else {
+      var bAvg = a.basis === 'avg', bGap = !bAvg && a.out && a.baseTotal != null && Math.abs(a.baseTotal - a.out.a) >= 0.05;
+      html += '<div class="sec"><h2>' + esc(T('res.steps')) + '</h2><p class="note">' + esc(T(bAvg ? 'res.stepsNoteAvg' : 'res.stepsNoteMed') + (bGap ? ' ' + T('res.medGap', { s: fmtC(a.baseTotal), c: fmtC(a.out.a) }) : '')) + '</p>' +
+        '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>' + esc(T('steps.h.code')) + '</th><th>' + esc(T('th.step')) + '</th><th>' + esc(T('steps.h.type')) + '</th><th class="num col-ref">' + esc(T(bAvg ? 'th.mean' : 'th.median')) + '</th><th class="num">n</th><th class="num">Min</th><th class="num">Max</th><th class="num">' + esc(T('steps.h.dist')) + '</th></tr></thead><tbody>';
+      a.steps.forEach(function (s) {
+        html += '<tr><td>' + esc(s.code) + '</td><td class="wrap">' + esc(s.name) + '</td><td>' + swatch(s.type) + esc(L.typeLabel(s.type)) + '</td><td class="num col-ref">' + fmtC(s.base) + '</td>' +
+          '<td class="num">' + s.n + '</td><td class="num">' + fmtS(s.min) + '</td><td class="num">' + fmtS(s.max) + '</td><td class="num">' + (s.dist == null ? '' : esc(dec1(s.dist))) + '</td></tr>';
+      });
+      if (a.baseTotal != null) {
+        html += '<tr class="total"><td colspan="3">' + esc(T(bAvg ? 'res.totalAvg' : 'res.totalMed')) + '</td><td class="num col-ref">' + fmtC(a.baseTotal) + '</td><td colspan="4"></td></tr>' +
+          '<tr class="total"><td colspan="3">' + esc(T('res.totalCB')) + '</td><td class="num col-ref">' + fmtC(a.baseWork) + ' / ' + fmtC(a.baseWait) + '</td><td colspan="4"></td></tr>';
+      }
     }
     html += '</tbody></table></div></div>';
     html += stdSection(tl);
@@ -17944,7 +18158,8 @@ I18N_EX.pt = { names: {
   // When the browser cannot show a video, its header says why. HEVC, the format of iPhones (HDR or not), can then be
   // converted here to MP4 (H.264): an HEVC decoder in WebAssembly (hevc.js, MIT) and the H.264 encoder of the browser
   // (WebCodecs), with mp4box.js (BSD) to cut the file into pieces. Both are loaded only when a video is converted, from
-  // a fixed version; the video itself never leaves the device. Sound is not kept: the time study does not need it.
+  // a fixed version; the video itself never leaves the device. 4.1: the sound (AAC, as filmed by an iPhone) is kept as
+  // it is, copied next to the converted picture (the sounds of the workshop help to time); any other sound is left out.
   var CV = { job: null };
   // 3.9: the libraries loaded when needed come with the tool, never from another server: mp4box.js and hevc.js (iPhone
   // videos), pdf.js (PDF plans). On the site they are files of the site (vendor/ next to vts.js, fixed versions); in
@@ -18112,10 +18327,50 @@ I18N_EX.pt = { names: {
     var head = /^\s*(['"])use strict\1;?/.exec(out);
     return { code: head ? head[0] + '\n' + CV_SIZE + out.slice(head[0].length) : CV_SIZE + out, small: true };
   }
+  // 4.1: the sound entry (mp4a) of a track, and its AAC settings (esds box) found in the bytes of the track
+  function cvAudioEntry(mp4, id) {
+    var t = mp4.getTrackById(id), st = t && t.mdia && t.mdia.minf && t.mdia.minf.stbl && t.mdia.minf.stbl.stsd;
+    return st && st.entries && st.entries[0] ? st.entries[0] : null;
+  }
+  function cvEsds(ab) {
+    var u = new Uint8Array(ab), BP = window.BoxParser, MS = window.MP4BoxStream;
+    if (!BP || !MS) return null;
+    for (var i = 4; i + 4 < u.length; i++) {
+      if (u[i] !== 0x65 || u[i + 1] !== 0x73 || u[i + 2] !== 0x64 || u[i + 3] !== 0x73) continue;
+      var size = ((u[i - 4] << 24) | (u[i - 3] << 16) | (u[i - 2] << 8) | u[i - 1]) >>> 0;
+      if (size < 20 || size > 4096 || i - 4 + size > u.length) continue;
+      var ret = BP.parseOneBox(new MS(ab.slice(i - 4, i - 4 + size)), false, size), es = ret && ret.box;
+      if (es && es.type === 'esds' && es.esd && es.esd.getOTI && es.esd.getOTI() === 64) return es;
+    }
+    return null;
+  }
+  // 4.1: the start of file (init segment) of the picture and the sound together, as the worker reads them: the movie
+  // header and both tracks, built like mp4box.js builds one for a single track
+  function cvInitAV(mp4, vId, aId) {
+    var BP = window.BoxParser, IF = window.ISOFile;
+    if (!BP || !IF || !IF.writeInitializationSegment) throw new Error('nolib');
+    var mv = new BP.moovBox();
+    mv.mvhd = mp4.moov.mvhd; mv.boxes.push(mv.mvhd);
+    [vId, aId].forEach(function (id) { var t = mp4.getTrackById(id); if (!t) throw new Error('notrack'); mv.boxes.push(t); mv.traks.push(t); });
+    // a MOV (iPhone) keeps the AAC settings (esds) inside a QuickTime 'wave' box: put them where an MP4 has them, as
+    // newer mp4box.js does for a fragmented start of file
+    var at = mp4.getTrackById(aId), ents = at.mdia && at.mdia.minf && at.mdia.minf.stbl && at.mdia.minf.stbl.stsd ? at.mdia.minf.stbl.stsd.entries || [] : [];
+    ents.forEach(function (se) {
+      var es = se.wave && se.wave.esds;
+      if (se.esds || !es) return;
+      se.esds = es; se.boxes = (se.boxes || []).filter(function (b) { return b && b.type !== 'wave' && b.type !== 'esds'; }).concat([es]); se.wave = undefined;
+    });
+    if (!ents.some(function (se) { return se.esds; })) throw new Error('noesds');
+    var fd = mp4.moov.mvex && mp4.moov.mvex.mehd ? mp4.moov.mvex.mehd.fragment_duration : undefined;
+    return IF.writeInitializationSegment(mp4.ftyp, mv, fd, 0).slice(0);
+  }
   function cvDims(w, h) { var l = Math.max(w, h), s = Math.min(w, h), k = Math.min(1, 1280 / l, 720 / s); return { w: Math.round(w * k / 2) * 2, h: Math.round(h * k / 2) * 2 }; }
   // HEVC -> H.264 in pieces of about 2 s, in a worker: { file, cancel(), promise of a Blob 'video/mp4' }
   function cvRun(file, onProgress) {
-    var job = { file: file, cancelled: false }, worker = null, mp4 = null, queue = [], busy = false, out = [], initOut = null, total = 1, offset = 0, phase = 'load', reading = false, eof = false, segId = 0, CHUNK = 4 * 1048576;
+    var job = { file: file, cancelled: false, sound: false }, worker = null, mp4 = null, queue = [], busy = false, out = [], initOut = null, total = 1, offset = 0, phase = 'load', reading = false, eof = false, segId = 0, CHUNK = 4 * 1048576;
+    // 4.1: the pieces of sound read so far, sent with the next piece of picture (the last piece of picture waits for the
+    // end of the file, so that it takes the sound left)
+    var aq = [], auId = null, tr0 = null;
     job.promise = new Promise(function (resolve, reject) {
       var stop = function () { phase = 'done'; try { if (worker) { worker.postMessage({ type: 'destroy' }); worker.terminate(); } } catch (e) { /* ignore */ } };
       var fail = function (e) { if (phase === 'done') return; stop(); reject(e); };
@@ -18125,10 +18380,22 @@ I18N_EX.pt = { names: {
         if (!initOut || !out.length) { reject(new Error('empty')); return; }
         resolve(new Blob([initOut].concat(out), { type: 'video/mp4' }));
       };
+      // 4.1: mp4box.js calls onSegment from inside appendBuffer, flush and start: the next step waits until it has
+      // returned (a flush called from inside sent some frames twice, one by one, at the end of the video)
+      var later = function () { setTimeout(next, 0); };
       var next = function () {
         if (busy || phase === 'done') return;
-        if (queue.length) {
+        if (queue.length && (!auId || eof || queue.length > 1)) {
           var seg = queue.shift();
+          if (auId && aq.length) {
+            // the piece of picture then the sound read up to now, one buffer for the worker
+            var parts = [seg.buf].concat(aq), size = 0, at = 0;
+            aq = [];
+            parts.forEach(function (b) { size += b.byteLength; });
+            var u = new Uint8Array(size);
+            parts.forEach(function (b) { u.set(new Uint8Array(b), at); at += b.byteLength; });
+            seg.buf = u.buffer;
+          }
           busy = true;
           worker.onmessage = function (e) {
             var m = e.data || {};
@@ -18180,40 +18447,72 @@ I18N_EX.pt = { names: {
         mp4.onReady = function (info) {
           var tr = info.videoTracks && info.videoTracks[0];
           if (!tr) { fail(new Error('novideo')); return; }
+          // 4.1: AAC sound, as an iPhone films it: kept (copied as it is by the worker)
+          var au = info.audioTracks && info.audioTracks[0];
+          if (au && !/^mp4a/i.test(au.codec || '')) au = null;
+          tr0 = tr.id;
           phase = 'init';
           total = tr.nb_samples || 1;
           var fps = tr.duration > 0 ? tr.nb_samples / (tr.duration / tr.timescale) : 30, w = tr.video ? tr.video.width : tr.track_width, h = tr.video ? tr.video.height : tr.track_height;
           fps = fps > 1 && fps < 241 ? fps : 30;
           var dm = job.small ? cvDims(w, h) : { w: w, h: h }, br = Math.round(Math.max(1500000, Math.min(10000000, dm.w * dm.h * Math.min(fps, job.small ? 30 : 60) * 0.08)));
-          worker = new Worker(wurl);
-          worker.onerror = function (e) { fail(new Error('worker ' + (e && e.message))); };
-          worker.onmessage = function (e) {
-            var m = e.data || {};
-            if (m.type === 'ready') {
-              mp4.setSegmentOptions(tr.id, null, { nbSamples: Math.max(15, Math.round(fps * 2)), rapAlignement: true });
-              var segs = mp4.initializeSegmentation(), ib = segs[0].buffer.slice(0);
-              worker.onmessage = function (e2) {
-                var m2 = e2.data || {};
-                if (m2.type === 'initParsed') {
-                  // the samples are read from where they start (often before the moov, at the start of the file)
-                  var sk = mp4.seek(0, true);
-                  offset = sk && sk.offset != null ? sk.offset : 0;
-                  phase = 'run'; eof = false;
-                  mp4.start();
-                  onProgress('run', 0);
-                  next();
-                } else if (m2.type === 'error') fail(new Error(m2.message || 'init'));
-              };
-              worker.postMessage({ type: 'initSegment', data: ib }, [ib]);
-            } else if (m.type === 'error') fail(new Error(m.message || 'worker'));
+          // 4.1: mp4box.js 0.5.4 cannot read the sound settings (esds) of a MOV (QuickTime sound entry): they are read
+          // here from the bytes of the track, otherwise the sound is left out
+          var start = function () {
+            worker = new Worker(wurl);
+            worker.onerror = function (e) { fail(new Error('worker ' + (e && e.message))); };
+            worker.onmessage = function (e) {
+              var m = e.data || {};
+              if (m.type === 'ready') {
+                mp4.setSegmentOptions(tr.id, null, { nbSamples: Math.max(15, Math.round(fps * 2)), rapAlignement: true });
+                if (au) mp4.setSegmentOptions(au.id, null, { nbSamples: Math.max(20, Math.round(((au.audio && au.audio.sample_rate) || 48000) / 1024 * 2)) });
+                var segs = mp4.initializeSegmentation(), ib = segs[0].buffer.slice(0);
+                if (au) {
+                  // one start of file with both tracks (mp4box.js gives one per track)
+                  try { ib = cvInitAV(mp4, tr.id, au.id); auId = au.id; job.sound = true; } catch (e) { auId = null; }
+                }
+                worker.onmessage = function (e2) {
+                  var m2 = e2.data || {};
+                  if (m2.type === 'initParsed') {
+                    // the samples are read from where they start (often before the moov, at the start of the file)
+                    var sk = mp4.seek(0, true);
+                    offset = sk && sk.offset != null ? sk.offset : 0;
+                    phase = 'run'; eof = false;
+                    mp4.start();
+                    onProgress('run', 0);
+                    next();
+                  } else if (m2.type === 'error') fail(new Error(m2.message || 'init'));
+                };
+                worker.postMessage({ type: 'initSegment', data: ib }, [ib]);
+              } else if (m.type === 'error') fail(new Error(m.message || 'worker'));
+            };
+            worker.postMessage({ type: 'init', config: { wasmUrl: wasm.js, wasmBinaryUrl: wasm.bin, fps: fps, bitrate: br } });
           };
-          worker.postMessage({ type: 'init', config: { wasmUrl: wasm.js, wasmBinaryUrl: wasm.bin, fps: fps, bitrate: br } });
+          var ase = au ? cvAudioEntry(mp4, au.id) : null;
+          if (au && (!ase || (!ase.esds && !(ase.wave && ase.wave.esds)))) {
+            var atr = mp4.getTrackById(au.id);
+            if (!ase || !atr || !(atr.size > 0)) { au = null; start(); return; }
+            file.slice(atr.start, atr.start + atr.size).arrayBuffer().then(function (ab) {
+              if (phase === 'done') return;
+              var es = null;
+              try { es = cvEsds(ab); } catch (e) { es = null; }
+              if (es) { ase.esds = es; ase.boxes = [es]; } else au = null;
+              start();
+            }, function () { if (phase === 'done') return; au = null; start(); });
+          } else start();
         };
         mp4.onSegment = function (id, user, buffer, sampleNum) {
+          if (auId != null && id === auId) {
+            aq.push(buffer.slice(0));
+            try { mp4.releaseUsedSamples(id, sampleNum); } catch (e) { /* ignore */ }
+            later();
+            return;
+          }
+          if (id !== tr0) { try { mp4.releaseUsedSamples(id, sampleNum); } catch (e) { /* ignore */ } return; }
           // a copy: the piece goes to the worker (transferred) while mp4box.js may still use its own buffer
           queue.push({ buf: buffer.slice(0), n: sampleNum });
           try { mp4.releaseUsedSamples(id, sampleNum); } catch (e) { /* ignore */ }
-          next();
+          later();
         };
         phase = 'meta';
         readMore();
@@ -19238,6 +19537,7 @@ I18N_EX.pt = { names: {
     if (!d.ops.length) { toast(T('rep.none')); return; }
     var logo = document.querySelector('.tb-logo'), dash = '–', vid = study.video;
     var num = function (v, dg) { return '<td class="num">' + (v == null ? dash : esc(dg != null ? fmtS(v, dg) : f1(v))) + '</td>'; };
+    var num2 = function (v) { return '<td class="num">' + (v == null ? dash : esc(fmtC(v))) + '</td>'; };
     // label / value grid, two pairs per row
     var kv = function (pairs) {
       var out = '';
@@ -19305,12 +19605,12 @@ I18N_EX.pt = { names: {
       if (a && a.t1info) notes.push(t1Explain(a.t1info, a.used.length));
       if (o.usable < 10) notes.push(TP(o.usable, 'res.lowUsable'));
       if (o.perMissing) notes.push(T('rep.perMissing'));
-      var oc = o.out;
+      var oc = o.out, bRepO = !(o.t1info && (o.t1info.method === 'avg' || o.t1info.method === 'med')), bAvgO = !!(o.t1info && o.t1info.method === 'avg');
       html += '<section class="rp-op"><h2>' + esc(o.name) + '</h2><div class="rp-two"><div>' + kv([
         [T('res.cad'), o.cad == null ? '' : fmtS(o.cad, 0) + ' ' + T('res.cadU') + (o.ppc > 1 ? ', ' + T('res.ppcN', { n: o.ppc }) : '')],
         [T('res.outCyc'), oc ? T('res.outCycV', { c: fmtC(oc.a), w: fmtC(oc.c), b: fmtC(oc.b) }) : ''],
         ['T1', t1s(o) + (o.t1info ? ' (' + T('res.m.' + o.t1info.method) + ')' : '')], [T('rep.ref'), o.refN ? 'C' + o.refN : ''],
-        [T('rep.th.used'), o.used + ' / ' + o.usable + ' (' + TP(o.nComplete || o.cycles, 'n.cycle') + ')'], [T('res.refABC'), o.a == null ? '' : f1(o.a) + ' / ' + f1(o.b) + ' / ' + f1(o.c) + ' s'],
+        [T('rep.th.used'), o.used + ' / ' + o.usable + ' (' + TP(o.nComplete || o.cycles, 'n.cycle') + ')'], [T('res.refABC'), !bRepO || o.a == null ? '' : f1(o.a) + ' / ' + f1(o.b) + ' / ' + f1(o.c) + ' s'],
         [T('rep.pctTakt'), o.sat == null ? '' : o.sat + ' %'],
         [T('res.dispL'), a ? dispText(a) : ''], [T('rep.th.prec'), o.prec ? '± ' + fmtS(o.prec.pct, 1) + ' % · ' + (o.prec.need <= o.used ? T('res.precOk') : T('res.precNeed', { n: o.prec.need })) : '']
       ]);
@@ -19326,12 +19626,22 @@ I18N_EX.pt = { names: {
         (notes.length ? '<p class="rp-note">' + notes.map(esc).join(' ') + '</p>' : '') + '</div></div>';
       var srow = a ? a.steps.filter(function (x) { return !x.generic; }) : [], mr = {};
       srow.forEach(function (x) { mr[x.code + '|' + x.type] = x.minRep; });
-      html += '<h3>' + esc(T('res.steps')) + '</h3><table class="rp-tbl rp-steps"><thead><tr><th>' + esc(T('rep.code')) + '</th><th>' + esc(T('rep.step')) + '</th><th>' + esc(T('rep.type')) +
-        '</th><th class="num">' + esc(T('rep.ref')) + '</th><th class="num">Min</th><th class="num">' + esc(T('rep.med')) + '</th><th class="num">Max</th><th class="num">' + esc(T('th.minRep')) + '</th></tr></thead><tbody>' +
-        o.steps.map(function (s1) {
-          var nm = s1.code && tn[s1.code] != null ? tn[s1.code] : s1.name;
-          return '<tr><td>' + esc(s1.code) + '</td><td>' + esc(nm) + '</td><td>' + swatch(s1.type) + esc(L.typeLabel(s1.type)) + '</td>' + num(s1.ref) + num(s1.min) + num(s1.med) + num(s1.max) + num(mr[s1.code + '|' + s1.type]) + '</tr>';
-        }).join('') + '</tbody></table>';
+      // 4.1: with the mean or the median, each step with that time (the one of the bars), without the reference cycle
+      if (bRepO) {
+        html += '<h3>' + esc(T('res.steps')) + '</h3><table class="rp-tbl rp-steps"><thead><tr><th>' + esc(T('rep.code')) + '</th><th>' + esc(T('rep.step')) + '</th><th>' + esc(T('rep.type')) +
+          '</th><th class="num">' + esc(T('rep.ref')) + '</th><th class="num">Min</th><th class="num">' + esc(T('rep.med')) + '</th><th class="num">Max</th><th class="num">' + esc(T('th.minRep')) + '</th></tr></thead><tbody>' +
+          o.steps.map(function (s1) {
+            var nm = s1.code && tn[s1.code] != null ? tn[s1.code] : s1.name;
+            return '<tr><td>' + esc(s1.code) + '</td><td>' + esc(nm) + '</td><td>' + swatch(s1.type) + esc(L.typeLabel(s1.type)) + '</td>' + num(s1.ref) + num(s1.min) + num(s1.med) + num(s1.max) + num(mr[s1.code + '|' + s1.type]) + '</tr>';
+          }).join('') + '</tbody></table>';
+      } else {
+        html += '<h3>' + esc(T('res.steps')) + '</h3><table class="rp-tbl rp-steps"><thead><tr><th>' + esc(T('rep.code')) + '</th><th>' + esc(T('rep.step')) + '</th><th>' + esc(T('rep.type')) +
+          '</th><th class="num">' + esc(T(bAvgO ? 'th.mean' : 'th.median')) + '</th><th class="num">Min</th><th class="num">Max</th></tr></thead><tbody>' +
+          o.steps.map(function (s1) {
+            var nm = s1.code && tn[s1.code] != null ? tn[s1.code] : s1.name;
+            return '<tr><td>' + esc(s1.code) + '</td><td>' + esc(nm) + '</td><td>' + swatch(s1.type) + esc(L.typeLabel(s1.type)) + '</td>' + num2(s1.base) + num(s1.min) + num(s1.max) + '</tr>';
+          }).join('') + '</tbody></table>';
+      }
       if (a && a.per.list.length) {
         html += '<h3>' + esc(T('rep.periodic')) + '</h3><table class="rp-tbl rp-per"><thead><tr><th>' + esc(T('rep.step')) + '</th><th class="num">' + esc(T('rep.time')) + '</th><th class="num">' + esc(T('res.perH.seen')) +
           '</th><th class="num">' + esc(T('res.perH.every')) + '</th><th class="num">' + esc(T('res.perH.part')) + '</th></tr></thead><tbody>' +
@@ -19553,21 +19863,28 @@ I18N_EX.pt = { names: {
   function stdFileBase() {
     return (study.meta.name || T('file.base')).trim().replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').slice(0, 60) || 'time-study';
   }
+  // 4.1: the standard sheets of the group always take the lowest repeatable time (their standard), whatever the method
+  // of the study: the study is read with that method, then its own method comes back
+  function asStandard(fn) {
+    var m = study.meta || (study.meta = {}), had = Object.prototype.hasOwnProperty.call(m, 't1m'), keep = m.t1m;
+    m.t1m = 'rep';
+    try { return fn(); } finally { if (had) m.t1m = keep; else delete m.t1m; L.setMethod(m); anCache = {}; }
+  }
   function downloadStd(btn) {
     if (!CAN_DOWNLOAD) { toast(T('toast.noFiles')); return; }
     var codec = X.browserCodec();
     if (!codec) { toast(T('std.oldBrowser')); return; }
-    var d = stdData(), bs = stdForScen();
+    var d = asStandard(stdData), bs = stdForScen();
     if (!d.ops.length) { toast(T('std.noOps')); return; }
     if (!d.ops.some(function (o) { return o.cols.length; })) { toast(T('toast.noComplete')); return; }
     // a scenario: its own steps and plan; the measure sheet (MCT) only exists for what was timed
     if (bs) {
       if (!TPL.tct && !TPL.wcb) { toast(T('std.simMct')); return; }
-      d = stdSimData(bs);
+      d = asStandard(function () { return stdSimData(bs); });
       if (!d.ops.length) { toast(T('std.noOps')); return; }
     }
     var base = stdFileBase() + (bs ? ' - ' + simMark(bs).replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').slice(0, 60) : ''), mime = { xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', xlsm: 'application/vnd.ms-excel.sheet.macroEnabled.12' };
-    var jobs = [], files = [];
+    var jobs = [], files = [], wd = TPL.wcb ? asStandard(function () { return wcbData(bs); }) : null;
     if (btn) btn.disabled = true;
     toast(T('std.working'));
     // pictures of the layout, drawn to the size of the cells they go to in the templates chosen
@@ -19580,7 +19897,7 @@ I18N_EX.pt = { names: {
       if (TPL.mct && !bs) jobs.push(X.fillMct(TPL.mct.data, d, codec).then(function (u) { files.push([base + ' - ' + T('std.mctName') + '.' + TPL.mct.ext, u, mime[TPL.mct.ext]]); }));
       if (TPL.tct) jobs.push(X.fillTct(TPL.tct.data, dt, codec).then(function (u) { files.push([base + ' - TCT.' + TPL.tct.ext, u, mime[TPL.tct.ext]]); }));
       if (TPL.wcb) {
-        var dw = copy({ wcb: wcbData(bs), pics: pp && pp.wcb ? pp.wcb : null });
+        var dw = copy({ wcb: wd, pics: pp && pp.wcb ? pp.wcb : null });
         jobs.push(X.fillWcb(TPL.wcb.data, dw, codec).then(function (u) { files.push([base + ' - Work Cell Balancing.' + TPL.wcb.ext, u, mime[TPL.wcb.ext]]); }));
       }
       return Promise.all(jobs);
@@ -19863,6 +20180,9 @@ I18N_EX.pt = { names: {
       lyLine: '“{name}”: {d} m of walking per cycle ({p} %), {s} s per cycle.', sheetsNote: 'Details: one sheet of times per operator, the combination table, the line balancing{ly} and the method.', lyAnd: ', the layout',
       study: 'Times ', unit: 'Times in seconds, one column per cycle. * = cycle not usable, not used for T1.', code: 'Code', step: 'Step', type: 'Type', total: 'Total', refShort: 'Ref.',
       minRep: 'Lowest repeatable', aTxt: 'cycle without periodic tasks', bTxt: 'waits', cTxt: 'work (a) - (b)', precL: 'Precision 95 % on (c)', precV: '± {p} % ({n} cycles for ± 5 %)',
+      mean: 'Mean', median: 'Median', medGap: 'The medians of the steps add up to {s} s, the median cycle is {c} s: medians do not add up.',
+      chartSheet: 'Steps chart', chartTitle: 'Time of each step', chartSub: 'One bar per step, in the order of the cycle. Method of the study: {m}.', chartTime: 'Time (s)',
+      chartRef: 'reference cycle {n} (lowest repeatable time)', chartAvg: 'mean of the step over the {n} cycles used', chartMed: 'median of the step over the {n} cycles used',
       periodic: 'Periodic task', time: 'Time (s)', count: 'Seen', freq: 'Every (parts)', perPart: 'Per part (s)', perCycL: 'Periodic tasks per cycle (s)',
       comb: 'Combination', combTitle: 'Standardized work combination table', combSub: 'The reference cycle of each timeline, element by element, against the takt time. Times in seconds.',
       no: 'No.', elem: 'Work element', man: 'Manual', auto: 'Auto', walk: 'Walk', wait: 'Wait', refInfo: 'Reference cycle C{n} · T1 {t1} s', noRef: 'No reference cycle yet (no usable cycle).',
@@ -19893,6 +20213,9 @@ I18N_EX.pt = { names: {
       lyLine: '« {name} » : {d} m de marche par cycle ({p} %), {s} s par cycle.', sheetsNote: 'Détail : un relevé par opérateur, le tableau de combinaison, l’équilibrage{ly} et la méthode.', lyAnd: ', le layout',
       study: 'Relevé ', unit: 'Temps en secondes, une colonne par cycle. * = cycle non utilisable, non retenu pour le T1.', code: 'Code', step: 'Étape', type: 'Type', total: 'Total', refShort: 'Réf.',
       minRep: 'Min. répétable', aTxt: 'cycle sans tâches périodiques', bTxt: 'attentes', cTxt: 'travail (a) - (b)', precL: 'Précision 95 % sur (c)', precV: '± {p} % ({n} cycles pour ± 5 %)',
+      mean: 'Moyenne', median: 'Médiane', medGap: 'La somme des médianes des étapes fait {s} s, le cycle médian {c} s\u00a0: des médianes ne s’additionnent pas.',
+      chartSheet: 'Graphique étapes', chartTitle: 'Temps par étape', chartSub: 'Un bâton par étape, dans l’ordre du cycle. Méthode de l’étude\u00a0: {m}.', chartTime: 'Temps (s)',
+      chartRef: 'cycle de référence {n} (temps répétable le plus bas)', chartAvg: 'moyenne de l’étape sur les {n} cycles pris', chartMed: 'médiane de l’étape sur les {n} cycles pris',
       periodic: 'Tâche périodique', time: 'Temps (s)', count: 'Vue', freq: 'Toutes les (pièces)', perPart: 'Par pièce (s)', perCycL: 'Tâches périodiques par cycle (s)',
       comb: 'Combinaison', combTitle: 'Tableau de combinaison du travail standardisé', combSub: 'Le cycle de référence de chaque ligne de temps, élément par élément, face au takt time. Temps en secondes.',
       no: 'N°', elem: 'Élément de travail', man: 'Manuel', auto: 'Auto', walk: 'Marche', wait: 'Attente', refInfo: 'Cycle de référence C{n} · T1 {t1} s', noRef: 'Pas encore de cycle de référence (aucun cycle utilisable).',
@@ -19919,8 +20242,8 @@ I18N_EX.pt = { names: {
   var XS = {
     title: { b: true, sz: 16, col: XC.navy }, sub: { i: true, sz: 10, col: XC.grey }, sec: { b: true, sz: 12, col: XC.navy }, lab: { b: true },
     h: { b: true, col: 'FFFFFF', fill: XC.navy, al: 'center', va: 'center', wrap: true, bd: 'all' }, hl: { b: true, col: 'FFFFFF', fill: XC.navy, va: 'center', wrap: true, bd: 'all' },
-    td: { bd: 'all' }, n1: { bd: 'all', num: '0.0' }, n0: { bd: 'all', num: '0' }, pc: { bd: 'all', num: '0%' }, refc: { bd: 'all', num: '0.0', fill: XC.ref },
-    tot: { b: true, fill: XC.pale, bd: 'all' }, tot1: { b: true, fill: XC.pale, bd: 'all', num: '0.0' }, tot0: { b: true, fill: XC.pale, bd: 'all', num: '0' },
+    td: { bd: 'all' }, n1: { bd: 'all', num: '0.0' }, n0: { bd: 'all', num: '0' }, pc: { bd: 'all', num: '0%' }, refc: { bd: 'all', num: '0.0', fill: XC.ref }, refc2: { bd: 'all', num: '0.00', fill: XC.ref },
+    tot: { b: true, fill: XC.pale, bd: 'all' }, tot1: { b: true, fill: XC.pale, bd: 'all', num: '0.0' }, tot2: { b: true, fill: XC.pale, bd: 'all', num: '0.00' }, tot0: { b: true, fill: XC.pale, bd: 'all', num: '0' },
     note: { i: true, sz: 9, col: XC.grey }, wrap: { wrap: true, va: 'top' }, red: { b: true, sz: 9, col: XC.red }, small: { sz: 9, col: XC.grey }
   };
   function xf(s, p) { return String(s).replace(/\{(\w+)\}/g, function (m, k) { return p[k] != null ? p[k] : m; }); }
@@ -19990,6 +20313,23 @@ I18N_EX.pt = { names: {
     }
     return out;
   }
+  // 4.1: the reference cycle in its order, each step with the time of the method (mean or median): the time of each
+  // occurrence of a step brought in proportion, so that the step adds up to its mean or median
+  function xlSeqBase(tl, a) {
+    var seq = xlSeq(tl, a.ref), ev = tl.events, keys = [], k = 0, t = 0;
+    for (var x = a.ref.i0; x <= a.ref.i1; x++) {
+      var e = ev[x];
+      if (e.kind === 'periodic' || e.kind === 'end') continue;
+      keys.push(e.kind === 'step' ? e.stepId : (e.kind === 'walk' ? '#walk' : (e.kind === 'wait' ? '#wait' : null)));
+    }
+    var by = {};
+    a.steps.forEach(function (r) { by[r.key] = r; });
+    seq.forEach(function (it) {
+      var r = by[keys[k++]], f = r && r.ref > 0 && r.base != null ? r.base / r.ref : 1;
+      it.d = Math.round(it.d * f * 100) / 100; it.s = Math.round(t * 100) / 100; t += it.d;
+    });
+    return seq;
+  }
   // sim (4.3): a balancing scenario simulated, its combination table and its layout
   function neutralSheets(sim, pics) {
     try { lyBalSync(); } catch (e) { /* no layout */ }
@@ -20026,9 +20366,12 @@ I18N_EX.pt = { names: {
     var hdrS = S.length + 1;
     S.push([W.tl, W.kind, W.cycles, W.usable, W.usedN, '(a)', '(b)', '(c)', 'T1', W.refCycle, W.ppc, W.perCyc, W.cycP, W.cad, W.load, W.prec, W.need].map(function (h, i) { return xt(h, i ? XS.h : XS.hl); }));
     tls.forEach(function (t) {
-      var a = A[t.id], r = a.ref, mach = t.kind === 'machine', per = r ? a.per.perCycle || 0 : 0, load = takt && r ? (r.c + (mach ? 0 : per)) / (a.ppc > 1 ? a.ppc : 1) / takt : null;
+      var a = A[t.id], r = a.ref, mach = t.kind === 'machine', per = r ? a.per.perCycle || 0 : 0;
+      // 4.1: with the mean or the median, (a) (b) (c) of the cycle used for the parts per hour (the method)
+      var abc = mKey === 'rep' ? (r ? [r.a, r.b, r.c] : null) : (a.out ? [a.out.a, a.out.b, a.out.c] : null), abS = mKey === 'rep' ? XS.n1 : { bd: 'all', num: '0.00' };
+      var load = takt && abc ? (abc[2] + (mach ? 0 : per)) / (a.ppc > 1 ? a.ppc : 1) / takt : null;
       S.push([xt(t.name, XS.td), xt(T(mach ? 'kind.machine' : 'kind.operator'), XS.td), xn(a.nComplete, XS.n0, 0), xn(a.usable.length, XS.n0, 0), xn(a.used.length, XS.n0, 0),
-        xn(r && r.a, XS.n1), xn(r && r.b, XS.n1), xn(r && r.c, XS.n1), a.t1 == null ? { s: XS.td } : { v: a.t1, s: { bd: 'all', num: a.res === 0.1 ? '0.0' : '0', b: true } },
+        xn(abc && abc[0], abS, 2), xn(abc && abc[1], abS, 2), xn(abc && abc[2], abS, 2), a.t1 == null ? { s: XS.td } : { v: a.t1, s: { bd: 'all', num: a.res === 0.1 ? '0.0' : '0', b: true } },
         xt(r ? 'C' + r.n : '–', { bd: 'all', al: 'center' }), xn(a.ppc || 1, XS.n0, 0), xn(r ? per : null, XS.n1), a.cycP == null ? { s: XS.td } : { v: a.cycP, s: { bd: 'all', num: '0.00' } }, xn(a.cad, XS.n0, 0),
         load == null ? { s: XS.td } : { v: Math.round(load * 100) / 100, s: load > 1 ? { bd: 'all', num: '0%', b: true, col: XC.bad } : XS.pc },
         a.prec ? { v: Math.round(a.prec.pct * 10) / 1000, s: { bd: 'all', num: '0.0%' } } : { s: XS.td }, xn(a.prec ? a.prec.need : null, XS.n0, 0)]);
@@ -20071,38 +20414,49 @@ I18N_EX.pt = { names: {
       if (tl) tl.steps.forEach(function (st) { if (st.code && !(st.code in m)) m[st.code] = st.name; });
       return m;
     };
+    var relRows = {};
     d.ops.forEach(function (op) {
       var tn = typed(op.id), nc = op.cols.length, rc = op.refCol != null && op.refN ? op.refCol : -1, a = A[op.id];
+      // 4.1: with the mean or the median, one column of that time for each step instead of the reference cycle and the
+      // lowest repeatable time (the time of the bars and of the chart)
+      var bRep = mKey === 'rep', bv = bRep ? null : L.stepBases(op).bases;
+      if (!bRep) rc = -1;
       var off = { bd: 'all', num: '0.0', col: '8A90A2' };
       var hdr = [xt(W.code, XS.hl), xt(W.step, XS.hl), xt(W.type, XS.hl)].concat(op.cols.map(function (c) {
         return xt('C' + c.n + (c.usable ? '' : ' *'), c.usable ? XS.h : { b: true, col: 'FFFFFF', fill: '8A90A2', al: 'center', va: 'center', bd: 'all' });
       }));
       if (rc >= 0) hdr.push(xt(W.refShort + ' C' + op.refN, { b: true, fill: XC.ref, al: 'center', va: 'center', wrap: true, bd: 'all' }));
-      hdr.push(xt(W.minRep, XS.h));
+      hdr.push(bRep ? xt(W.minRep, XS.h) : xt(mKey === 'avg' ? W.mean : W.median, { b: true, fill: XC.ref, al: 'center', va: 'center', wrap: true, bd: 'all' }));
       var R = [[xt(op.name, XS.title)], [xt(W.unit, XS.note)], hdr];
       var r0 = R.length + 1;
       op.rows.forEach(function (row, i) {
         R.push([xt(row.code || '', XS.td), xt(row.code && tn[row.code] != null ? tn[row.code] : row.name, XS.td), xt(L.typeLabel(row.type), typeStyle(row.type))]
           .concat(op.vals[i].map(function (v, j) { return xn(v, op.cols[j].usable ? XS.n1 : off); }))
-          .concat(rc >= 0 ? [xn(op.vals[i][rc], XS.refc)] : []).concat([xn(row.minRep, XS.n1)]));
+          .concat(rc >= 0 ? [xn(op.vals[i][rc], XS.refc)] : []).concat([bRep ? xn(row.minRep, XS.n1) : xn(bv[i], XS.refc2, 2)]));
       });
       var r1 = R.length, tot = [xt(W.total, XS.tot), { s: XS.tot }, { s: XS.tot }];
-      for (var j = 0; j < nc + (rc >= 0 ? 1 : 0); j++) {
+      for (var j = 0; j < nc + (rc >= 0 || !bRep ? 1 : 0); j++) {
         var sum = 0;
-        op.rows.forEach(function (row, i) { var v = j < nc ? op.vals[i][j] : op.vals[i][rc]; if (v != null && !isNaN(v)) sum += +v; });
-        tot.push({ f: 'SUM(' + xlCol(4 + j) + r0 + ':' + xlCol(4 + j) + r1 + ')', v: Math.round(sum * 10) / 10, s: XS.tot1 });
+        op.rows.forEach(function (row, i) { var v = j < nc ? op.vals[i][j] : (bRep ? op.vals[i][rc] : bv[i]); if (v != null && !isNaN(v)) sum += +v; });
+        tot.push({ f: 'SUM(' + xlCol(4 + j) + r0 + ':' + xlCol(4 + j) + r1 + ')', v: Math.round(sum * 100) / 100, s: j < nc || bRep ? XS.tot1 : XS.tot2 });
       }
-      tot.push({ s: XS.tot });
+      if (bRep) tot.push({ s: XS.tot });
       R.push(tot);
+      var babc = [0, 0, 0];
+      if (!bRep) {
+        op.rows.forEach(function (row, i) { if (bv[i] == null) return; babc[0] += bv[i]; if (row.type === 'Wait') babc[1] += bv[i]; });
+        babc = [babc[0], babc[1], babc[0] - babc[1]].map(function (v) { return Math.round(v * 100) / 100; });
+      }
       [['(a)', W.aTxt, 0], ['(b)', W.bTxt, 1], ['(c)', W.cTxt, 2]].forEach(function (x) {
         R.push([xt(x[0], XS.td), xt(x[1], XS.td), { s: XS.td }].concat(op.abc.map(function (v, j) { return xn(v[x[2]], op.cols[j].usable ? XS.n1 : off); }))
-          .concat(rc >= 0 ? [xn(op.abc[rc][x[2]], XS.refc)] : []).concat([{ s: XS.td }]));
+          .concat(rc >= 0 ? [xn(op.abc[rc][x[2]], XS.refc)] : []).concat([bRep ? { s: XS.td } : xn(babc[x[2]], XS.refc2, 2)]));
       });
       R.push([]);
       // 4.1: the parts per hour first, and the cycle they come from (the method on the whole cycles), then T1
       if (a && a.cad != null) {
         R.push(['', xt(W.cad, XS.lab), { v: Math.round(a.cad), s: { b: true, num: '0', al: 'left' } }, xt(a.ppc > 1 ? T('res.ppcN', { n: a.ppc }) : '', XS.small)]);
         R.push(['', xt(W.outA, XS.lab), { v: a.out.a, s: { num: '0.00', al: 'left' } }, xt(T('res.m.' + a.out.method) + ' · ' + a.out.cycles.map(function (n) { return 'C' + n; }).join(', '), XS.small)]);
+        if (mKey === 'med' && Math.abs(babc[0] - a.out.a) >= 0.05) R.push(['', xt(xf(W.medGap, { s: xr(babc[0], 2), c: xr(a.out.a, 2) }), XS.note)]);
       }
       R.push(['', xt('T1 (s)', XS.lab), op.t1 == null ? xt('–') : { v: op.t1, s: { b: true, num: op.res === 0.1 ? '0.0' : '0', al: 'left' } }, xt(methodTxt, XS.small)]);
       R.push(['', xt(W.refCycle, XS.lab), xt(op.refN ? 'C' + op.refN : '–')]);
@@ -20118,14 +20472,55 @@ I18N_EX.pt = { names: {
       }
       var hR = {}; hR[1] = 24; hR[3] = 30;
       sheets.push({ name: W.study + op.name, rows: R, widths: [10, 34, 13].concat(op.cols.map(function () { return 7; })).concat(rc >= 0 ? [10] : []).concat([11]), freeze: 'D4', heights: hR, landscape: true });
+      relRows[op.id] = { r0: r0, r1: r1, col: 3 + nc + (rc >= 0 ? 1 : 0), name: W.study + op.name };
     });
+
+    // ---- 4.1: the steps chart. Each timeline (operators and machines): its steps in the order of the cycle with the
+    // time of the method of the study (the reference cycle for the lowest repeatable time, otherwise the mean or the
+    // median of each step), and a real Excel column chart linked to these cells, one bar per step.
+    (function () {
+      var G = [[xt(W.chartTitle, XS.title)], [xt(W.chartSub.replace('{m}', T('m.' + mKey)), XS.sub)]], charts = [], hG = { 1: 24 };
+      tls.forEach(function (t) {
+        var a = A[t.id], mach = t.kind === 'machine', op = null, rows = [];
+        d.ops.forEach(function (o) { if (o.id === t.id) op = o; });
+        if (op && !mach) {
+          var tn = typed(op.id), bvals = L.stepBases(op).bases;
+          op.rows.forEach(function (r, i) { rows.push({ code: r.code, name: r.code && tn[r.code] != null ? tn[r.code] : r.name, type: r.type, v: bvals[i] }); });
+        } else if (a && a.steps.length) {
+          var named = a.steps.filter(function (r) { return !r.generic; }), k0 = Math.max(0, L.stepIndex(t, L.startStepId(t)));
+          named.slice(k0).concat(named.slice(0, k0)).concat(a.steps.filter(function (r) { return r.generic; })).forEach(function (r) { rows.push({ code: r.code, name: r.name, type: r.type, v: r.base }); });
+        }
+        if (!rows.length || !rows.some(function (r) { return r.v != null; })) return;
+        var basis = mKey === 'rep' ? xf(W.chartRef, { n: a && a.ref ? 'C' + a.ref.n : '–' }) : xf(mKey === 'avg' ? W.chartAvg : W.chartMed, { n: a ? a.used.length : 0 });
+        G.push([]);
+        var top = G.length;
+        G.push([xt(t.name + (mach ? ' (' + T('kind.machine') + ')' : ''), XS.sec)]);
+        G.push([xt(basis, XS.small)]);
+        G.push([xt(W.no, XS.h), xt(W.code, XS.h), xt(W.elem, XS.hl), xt(W.type, XS.h), xt(mKey === 'rep' ? W.refShort + (a && a.ref ? ' C' + a.ref.n : '') : (mKey === 'avg' ? W.mean : W.median), { b: true, fill: XC.ref, al: 'center', va: 'center', wrap: true, bd: 'all' })]);
+        hG[G.length] = 30;
+        var r1 = G.length + 1;
+        rows.forEach(function (r, i) {
+          G.push([xn(i + 1, { bd: 'all', num: '0', al: 'center' }), xt(r.code || '', XS.td), xt(r.name, XS.td), xt(L.typeLabel(r.type), typeStyle(r.type)), xn(r.v, mKey === 'rep' ? XS.refc : XS.refc2, 2)]);
+        });
+        var r2 = G.length, sum = 0;
+        rows.forEach(function (r) { if (r.v != null) sum += r.v; });
+        G.push([{ s: XS.tot }, { s: XS.tot }, xt(W.total, XS.tot), { s: XS.tot }, { f: 'SUM(E' + r1 + ':E' + r2 + ')', v: Math.round(sum * 100) / 100, s: XS.tot2 }]);
+        var last = Math.max(G.length, top + 19);
+        charts.push({ name: t.name, title: t.name + ' · ' + W.chartTitle, yTitle: W.chartTime, series: W.chartTime, cat: { c: 2, r1: r1, r2: r2 }, val: { c: 4, r1: r1, r2: r2 },
+          cats: rows.map(function (r) { return r.name; }), vals: rows.map(function (r) { return r.v == null ? null : Math.round(r.v * 100) / 100; }),
+          colors: rows.map(function (r) { return XC.ty[mach && r.type !== 'Wait' ? 'Machine' : r.type] || XC.ty.Operation; }), c: 6, r: top, c2: 6 + Math.max(8, Math.min(16, Math.ceil(rows.length * 0.9) + 2)), r2: last });
+        while (G.length < last) G.push([]);
+      });
+      if (charts.length) sheets.push({ name: W.chartSheet, rows: G, widths: [5, 8, 34, 13, 11, 2].concat([9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9]), heights: hG, landscape: true, grid: false, tab: XC.ty.Inspection, charts: charts });
+    })();
 
     // ---- Standardized work combination table: the reference cycle of each timeline drawn in cells against the takt
     // (4.3: also the columns of a balancing scenario, simulated: its blocks end to end)
     var combSheet = function (blocks, name, title, sub, simName) {
     var CH = 8;
     var maxT = takt || 0;
-    blocks.forEach(function (b) { if (b.a.ref) maxT = Math.max(maxT, b.a.ref.a + b.per, b.bt || 0); });
+    var endOf = function (b) { if (mKey === 'rep' || simName || !b.seq.length) return b.a.ref.a; var l = b.seq[b.seq.length - 1]; return Math.round((l.s + l.d) * 100) / 100; };
+    blocks.forEach(function (b) { if (b.a.ref) maxT = Math.max(maxT, endOf(b) + b.per, b.bt || 0); });
     var sc = xlScale(Math.max(1, maxT) * 1.06, 48), cw = sc.n <= 30 ? 3.2 : (sc.n <= 40 ? 2.6 : 2.2);
     var CB = [[xt(title, XS.title)], [xt(sub, XS.sub)], []];
     var info = [[W.ref, meta.ref], [W.line, meta.line], [W.takt, takt ? fmtS(takt, 1) : '–'], [W.date, meta.date], [W.observer, meta.observer]].filter(function (x) { return x[1]; });
@@ -20139,9 +20534,9 @@ I18N_EX.pt = { names: {
       var t = b.tl, a = b.a, mach = t.kind === 'machine';
       CB.push([], []);
       var rt = CB.length;
-      CB.push([xt(t.name + (mach ? ' (' + T('kind.machine') + ')' : ''), XS.sec), undefined, undefined, xt(simName ? xf(W.simInfo, { name: simName }) : (a.ref ? xf(W.refInfo, { n: a.ref.n, t1: a.t1 == null ? '–' : fmtS(a.t1, a.res === 0.1 ? 1 : 0) }) + (b.ppc > 1 ? ' · ' + T('res.ppcN', { n: b.ppc }) : '') : W.noRef), XS.small)]);
+      CB.push([xt(t.name + (mach ? ' (' + T('kind.machine') + ')' : ''), XS.sec), undefined, undefined, xt(simName ? xf(W.simInfo, { name: simName }) : (a.ref ? xf(W.refInfo, { n: a.ref.n, t1: a.t1 == null ? '–' : fmtS(a.t1, a.res === 0.1 ? 1 : 0) }) + (mKey !== 'rep' ? ' · ' + (mKey === 'avg' ? W.mean : W.median) : '') + (b.ppc > 1 ? ' · ' + T('res.ppcN', { n: b.ppc }) : '') : W.noRef), XS.small)]);
       if (!a.ref) return;
-      var bt = b.bt, marks = xlScaleRows(sc, bt, W);
+      var bt = b.bt, marks = xlScaleRows(sc, bt, W), aEnd = endOf(b);
       xlPut(CB, CB.length, CH, [marks[0]]);
       var hr = CB.length;
       CB.push([W.no, W.code, W.elem, W.man, W.auto, W.walk, W.wait].map(function (h, i) { return xt(h, i === 2 ? XS.hl : XS.h); }));
@@ -20158,7 +20553,7 @@ I18N_EX.pt = { names: {
       if (b.per > 0) {
         CB.push([{ s: XS.td }, xt('P', XS.td), xt(W.perRow, typeStyle('Periodic')), xn(b.per, { bd: 'all', num: '0.0' }), { s: XS.td }, { s: XS.td }, { s: XS.td }]);
         pr = CB.length;
-        xlPut(CB, pr - 1, CH, [xlBars([{ s: a.ref.a, d: b.per, col: XC.ty.Periodic }], sc, bt)]);
+        xlPut(CB, pr - 1, CH, [xlBars([{ s: aEnd, d: b.per, col: XC.ty.Periodic }], sc, bt)]);
       }
       var tr = CB.length + 1, tline = [{ s: XS.tot }, { s: XS.tot }, xt(W.total, XS.tot)];
       for (var k = 3; k <= 6; k++) {
@@ -20169,15 +20564,15 @@ I18N_EX.pt = { names: {
       CB.push(tline);
       xlPut(CB, tr - 1, CH, [xlBars([], sc, bt)]);
       var lab = { b: true, al: 'right' }, val = { b: true, num: '0.0' };
-      CB.push([undefined, undefined, xt(W.cycA, lab), { f: 'SUM(D' + tr + ':G' + tr + ')', v: a.ref.a, s: val }]);
+      CB.push([undefined, undefined, xt(W.cycA, lab), { f: 'SUM(D' + tr + ':G' + tr + ')', v: aEnd, s: val }]);
       var cr = CB.length;
       if (pr) {
         CB.push([undefined, undefined, xt(W.perRow, lab), { f: 'D' + pr, v: xr(b.per, 1), s: val }]);
-        CB.push([undefined, undefined, xt(W.cycWithP, lab), { f: 'D' + cr + '+D' + (cr + 1), v: xr(a.ref.a + b.per, 1), s: val }]);
+        CB.push([undefined, undefined, xt(W.cycWithP, lab), { f: 'D' + cr + '+D' + (cr + 1), v: xr(aEnd + b.per, 2), s: val }]);
         cr = CB.length;
       }
       if (bt) {
-        var mg = Math.round((bt - (a.ref.a + b.per)) * 10) / 10;
+        var mg = Math.round((bt - (aEnd + b.per)) * 100) / 100;
         CB.push([undefined, undefined, xt(W.margin, lab), { f: xr(bt, 1) + '-D' + cr, v: mg, s: { b: true, num: '+0.0;-0.0;0.0', col: mg < 0 ? XC.bad : XC.good } }]);
       }
     });
@@ -20190,7 +20585,7 @@ I18N_EX.pt = { names: {
       var a = A[t.id];
       // a cycle that makes several parts is held against the takt time of those parts
       var ppc = a.ppc > 1 ? a.ppc : 1;
-      combBlocks.push({ tl: t, a: a, seq: a.ref ? xlSeq(t, a.ref) : [], per: a.ref && t.kind !== 'machine' ? a.per.perCycle || 0 : 0, ppc: ppc, bt: takt ? Math.round(takt * ppc * 10) / 10 : null });
+      combBlocks.push({ tl: t, a: a, seq: a.ref ? (mKey === 'rep' ? xlSeq(t, a.ref) : xlSeqBase(t, a)) : [], per: a.ref && t.kind !== 'machine' ? a.per.perCycle || 0 : 0, ppc: ppc, bt: takt ? Math.round(takt * ppc * 10) / 10 : null });
     });
     // the scenario simulated first, then the reference cycles measured
     if (sim) {
@@ -21003,6 +21398,7 @@ I18N_EX.pt = { names: {
   if (restored && !study.example) toast(T('toast.restored'));
   if (window.__VTS_TEST__) {
     window.__vts = {
+      stdData: stdData, asStandard: asStandard, wcbData: wcbData,
       get study() { return study; }, L: L, V: V, an: an, activeTl: activeTl, undo: undo, redo: redo, offlineHtml: offlineHtml,
       settings: settings, hist: hist, recordNext: recordNext, seek: seek, CAN_DOWNLOAD: CAN_DOWNLOAD, setLang: setLang, T: T, TPL: TPL, X: X, sheets: neutralSheets, render: function () { anCache = {}; renderAll(); },
       MADE: MADE, CV: CV, probe: vidProbe, neutralSave: neutralSave, cvPatch: cvPatch, hasLang: hasLang,
@@ -22771,13 +23167,14 @@ I18N_EX.pt = { names: {
     try {
       L.loadData(study).ops.forEach(function (o) {
         var s = 0;
-        (o.steps || []).forEach(function (st) { if (st.type === 'Walk' && st.ref > 0) s += st.ref; });
+        // 4.1: the times of the method of the study (base): the reference cycle, or the mean or the median
+        (o.steps || []).forEach(function (st) { var v = st.base != null ? st.base : st.ref; if (st.type === 'Walk' && v > 0) s += v; });
         w[o.id] = { walk: s, a: o.a };
       });
     } catch (e) { /* no study yet */ }
     lyTls().forEach(function (op) {
       var m = {};
-      try { L.analyze(op).steps.forEach(function (r) { if (!r.generic && r.ref != null) m[r.key] = r.ref; }); } catch (e) { /* ignore */ }
+      try { L.analyze(op).steps.forEach(function (r) { var v = r.base != null ? r.base : r.ref; if (!r.generic && v != null) m[r.key] = v; }); } catch (e) { /* ignore */ }
       refs[op.id] = m;
     });
     LY.wk = w; LY.refs = refs;
