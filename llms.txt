@@ -1,38 +1,63 @@
 # VTS-Tool (Video Time Study)
 
-> VTS-Tool (vts-tool.com), also called Video Time Study, is a free web tool for time studies from a video, for methods,
-> industrial and continuous improvement engineers. It runs entirely in the browser: no server receives the videos,
-> plans or Excel files, no account, nothing to install. Line balancing (Yamazumi chart), layout and spaghetti diagram,
-> PDF reports, an Excel workbook, and the company's own standard sheets filled in.
+> VTS-Tool (vts-tool.com), also called Video Time Study, is a free web tool for industrial time studies from a video
+> (French: chronométrage vidéo industriel), for methods, industrial and continuous improvement engineers. It runs
+> entirely in the browser: the videos, plans and Excel files are never uploaded, no server receives them, no account,
+> nothing to install. Parts per hour, cycle times and T1, line balancing (Yamazumi chart), layout and spaghetti
+> diagram, PDF reports, an Excel workbook, and the company's own standard sheets filled in.
 
 Author: Ilyas Baqloul. Free to use, including at work; all rights reserved (not open source). Contact: contact@vts-tool.com.
 Version 4.1. Languages: English, French, German, Spanish, Czech, Italian, Polish, Portuguese.
+Names in each language: Video Time Study (EN), chronométrage vidéo industriel (FR), industrielle Zeitaufnahme per Video (DE),
+cronometraje industrial por video (ES), průmyslová chronometráž z videa (CS), cronometraggio industriale da video (IT),
+przemysłowy chronometraż wideo (PL), cronoanálise industrial por vídeo (PT).
 
-## How it works
-- Open a video of a workstation (MP4, WebM, most MOV; iPhone HEVC videos are converted in the browser).
-- List the steps of each operator and machine (operation, inspection, walk, wait, machine), or paste them from Excel.
-- Play the video and press one key when each step starts: continuous timing, no need to pause.
-- Results: cycle times (a), waits (b), work content (c), T1 (lowest repeatable time by default, or median or mean),
-  reference cycle, precision at 95 %, output in parts per hour, periodic tasks, load of each operator against the takt time.
-- Line balancing: a Yamazumi chart of operators and machines against the takt time, scenarios where steps move between
-  operators, bottleneck, output, line balance. A machine counts its whole cycle; in a scenario its stops follow the
-  operators who start, load or unload it.
-- Layout: a plan (picture, PDF or AutoCAD DXF) at scale, stations, where each step is done, walking paths (spaghetti
-  diagram), distances, footsteps and walking time, scenarios compared with the current layout.
-- Exports: PDF reports (time study, or a scenario as a simulation; compared states; A3 layout presentation), an Excel
-  workbook, CSV, and the company's own standard sheets (time measurement sheet, standardized work combination table,
-  work cell balancing) filled from their .xlsx or .xlsm templates, formulas and macros kept.
-- A ready example (Line A: two operators and a press) opens in one click, without a video.
-
-## Security and privacy
-- 100 % client-side: a static site on GitHub Pages, no backend server, no database, no upload, no account, no cookie.
-- Data kept in the browser only (localStorage, IndexedDB); "Erase everything" in the menu deletes it.
-- Libraries hosted on vts-tool.com (pdf.js 6.2.108, mp4box.js 0.5.4, hevc.js 1.7.0), no CDN.
+## Architecture
+- Zero upload: a static site (GitHub Pages) of plain files; the browser reads the video, the plans and the Excel
+  templates from the computer and works on them in memory. No backend server, no database, no account, no cookie.
+- 100 % in the browser: the tool is one JavaScript file (vts.js) with its texts in eight languages; the libraries
+  it needs (pdf.js, mp4box.js, hevc.js) are files of the same site, never taken from a CDN.
+- Automatic saving in the browser (localStorage, IndexedDB): the study comes back when the page opens again. A study
+  file (.json) keeps it, moves it to another computer or shares it. "Erase everything" in the menu deletes it all.
+- The offline copy: "Offline copy" in the menu downloads the whole tool as one HTML file (the example, the PDF reader
+  and the iPhone video converter included) that works without internet and makes no network request at all.
 - vts-tool.com loads one visit counter (GoatCounter, pinned with a sha384 integrity hash, no cookie, never study data).
-- The offline copy (one HTML file) makes no network request at all.
+
+## File formats
+- Read: videos MP4 (H.264), WebM, most MOV; iPhone HEVC videos are converted in the browser. Plans: pictures
+  (PNG, JPG), PDF, AutoCAD DXF. Standard sheets: the company's own .xlsx or .xlsm templates. Studies: .json. Step lists
+  pasted from Excel.
+- Written: PDF reports (A4; layout presentation in A3), Excel workbook (.xlsx), the filled standard sheets (.xlsx or
+  .xlsm, formulas and VBA macros kept), CSV (summary, log), study file (.json), layout picture (PNG) and DXF.
+
+## Features
+- Time study from a video: one key (or one tap) when each step starts, continuous timing without pausing; several
+  operators and machines on the same video; step types Operation, Inspection, Walk, Wait, Machine.
+- Parts per hour first: 3600 / the cycle used, the chosen method (lowest repeatable time, median or mean) applied to
+  the whole cycles (a), waits included, as the mean of the real cycles it picks (never rounded), with the periodic
+  tasks. T1: the same method on the work content (c). Reference cycle: the real cycle closest to T1.
+- Several parts per cycle (multi-cavity tools); periodic tasks brought back to one part with their frequency, done
+  during a wait or not.
+- Disturbances: issues, interruptions with their cause, out of view; those cycles stay visible but are not used.
+  Precision at 95 %, spread and standard deviation, cycles needed for +/- 5 %.
+- Automatic machine times: the step of the operator that starts each machine is found from the times; its automated
+  work goes on the standardized work combination table.
+- Interactive Yamazumi line balancing: operators and machines against the takt time; the work of the reference cycle
+  and the waits brought to the cycle used (or the reference cycle as it is); move steps between operators in
+  scenarios, bottleneck, output, line balance and operator balance; a machine counts its whole cycle and its stops
+  follow the operators linked to it.
+- Layout: a plan (picture, PDF or DXF) at scale, stations, where each step is done, walking paths (spaghetti
+  diagram), distances, footsteps and walking time updated live, scenarios compared with the current layout.
+- Exports: PDF reports in A4 (time study, a scenario as a simulation, states compared before / after), an A3 layout
+  presentation, an Excel workbook, CSV, and the company's own standard sheets (time measurement sheet, standardized
+  work combination table, work cell balancing) filled from their templates, formulas and VBA macros kept.
+- On a phone or a tablet: the video stays at the top while the steps are tapped, the keys (back, forward, play,
+  undo, next step, speed) sit at the bottom within reach of the thumb; on its side, video left and steps right.
+- Clear timings: every time of a timeline or of the whole study, the steps kept, undo available.
+- A ready example (Line A: two operators and a press) opens in one click, without a video. Eight languages.
 
 ## Pages
-- [Tool (English)](https://vts-tool.com/): the tool, with a short presentation and frequently asked questions
+- [Tool (English)](https://vts-tool.com/): the tool, with a short presentation, the list of features and frequently asked questions
 - [Tool in French](https://vts-tool.com/fr/), [German](https://vts-tool.com/de/), [Spanish](https://vts-tool.com/es/), [Czech](https://vts-tool.com/cs/), [Italian](https://vts-tool.com/it/), [Polish](https://vts-tool.com/pl/), [Portuguese](https://vts-tool.com/pt/)
 - [User guide](https://vts-tool.com/guide/): the whole tool explained section by section, with the words of the interface
 - [Security and privacy for IT](https://vts-tool.com/security/) ([French](https://vts-tool.com/security/fr.html)): architecture, data kept, libraries, how to check it, a one-page PDF sheet

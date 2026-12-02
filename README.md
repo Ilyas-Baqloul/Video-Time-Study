@@ -17,17 +17,19 @@ For your IT department: https://vts-tool.com/security/ (what the tool keeps, wha
 
 ## What you get
 
+- Parts per hour first: the method you choose (lowest repeatable time by default, or the median or the mean) applied to the whole cycles, waits included, as the mean of the real cycles it picks, never a rounded value; the calculation is written under the figures
 - Cycle times for every cycle: (a) cycle time, (b) waiting time, (c) work content
-- T1 and the reference cycle: lowest repeatable time by default (standardized work), or the median or the mean; to the tenth of a second for short cycles; the first 20 usable cycles are used everywhere (10 are needed)
+- T1 and the reference cycle: the same method on the work content (c), lowest repeatable time by default (standardized work); to the tenth of a second for short cycles; the first 20 usable cycles are used everywhere (10 are needed)
 - The precision of the study (95 %) and the number of cycles to reach ± 5 %
 - Periodic tasks (a box to change, a bin to empty) with how often they come back, also the ones the video does not show: they count in the cycle, the load, the balancing and the sheets
-- Parts per cycle and output (parts per hour)
+- Several parts per cycle (multi-cavity tools)
 - Statistics for each step, and the load of each operator (time per part) against the takt time
 - A PDF report with the verdict, the method, the load chart and the cycles of each operator
 - A full Excel workbook for any company: summary, times of each operator, standardized work combination table, line balancing, layout (the walking of every state and the plans) and how the figures are worked out
 - Your own standard sheets filled in, if you use these templates: Time Measurement Sheet, TCT (Standardized Work) with the layout sheets, and Work Cell Balancing, one sheet per operator, formulas and macros kept
 - CSV exports, a copy for Excel, and a study file you can save and open again
-- Line balancing (Yamazumi): the steps of each operator stacked against the takt, scenarios where you move steps from one operator to another, with the gains shown and the steps given to another operator marked, kaizen actions
+- Clear timings, in the Log: time the video again with the same steps (undo brings the times back)
+- Line balancing (Yamazumi): the steps of each operator stacked against the takt (the work of the reference cycle, the waits brought to the cycle of the parts per hour, or the reference cycle as it is), scenarios where you move steps from one operator to another, with the gains shown and the steps given to another operator marked, kaizen actions
 - Layout and walking paths: a picture of your plan, a PDF or your AutoCAD drawing (DXF) at scale, faded as much as you like, machines cut out of it or taken from its blocks, turned to any angle, each step placed where the operator stands, then scenarios compared with today's layout (distance, steps, walking time), with the operators shown walking; an A3 PDF presentation to show on the shop floor
 - Layout linked to the balancing: a layout scenario takes the split of a balancing scenario, and the walks of that scenario take the times of the plan
 - Plans as a picture, a PDF (kept sharp when you zoom in) or an AutoCAD drawing (DXF), through one button; each step placed by clicking the spot where the operator stands
@@ -37,7 +39,7 @@ For your IT department: https://vts-tool.com/security/ (what the tool keeps, wha
 - Excel for a scenario (simulation): a Simulation sheet in the workbook, the TCT and Work Cell Balancing filled for that scenario
 - iPhone videos (HEVC) that a browser cannot read are converted in the browser to 720p at 30 frames a second, nothing is uploaded
 
-You can follow several operators and machines on the same video. The tool is in English, French, German, Spanish, Czech, Italian, Polish and Portuguese, and works on a computer or a phone. On a phone, you can film the workstation straight from the site.
+You can follow several operators and machines on the same video. The tool is in English, French, German, Spanish, Czech, Italian, Polish and Portuguese, and works on a computer or a phone. On a phone, you can film the workstation straight from the site, and while you time, the video stays at the top of the screen with the controls at the bottom, within reach of the thumb.
 
 Not sure where to start? Press **Try an example**: a fictional line with two operators and a press, already timed, with a balancing scenario and its layout.
 
