@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Page not found · VTS-Tool (Video Time Study)</title>
+<link rel="icon" href="/favicon.png">
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F6FA;color:#1C2333;font:16px/1.5 "Segoe UI",system-ui,-apple-system,Arial,sans-serif}
+main{max-width:520px;margin:24px;padding:28px 30px;background:#fff;border:1px solid #D5DAE5;border-radius:14px;text-align:center}
+.wm{font-weight:800;font-size:22px;color:#132034;margin:0 0 4px}.wm b{color:#FFB904}
+p{margin:12px 0 20px;color:#4F5768}
+a.go{display:inline-block;padding:10px 18px;border-radius:8px;background:#132034;color:#fff;text-decoration:none;font-weight:700}
+a.gd{display:block;margin-top:14px;color:#0070C0}
+@media (prefers-color-scheme:dark){body{background:#0B1526;color:#E6E9F2}main{background:#151B2E;border-color:#2A3350}.wm{color:#E6E9F2}p{color:#A3ADC7}a.go{background:#FFB904;color:#132034}a.gd{color:#7FB6F0}}
+</style>
+</head>
+<body>
+<main>
+<p class="wm">Vts<b>-</b>Tool.com</p>
+<p id="t">This page does not exist (or no longer does).</p>
+<a class="go" id="go" href="/">Open VTS-Tool</a>
+<a class="gd" id="gd" href="/guide/">User guide</a>
+</main>
+<script>
+(function () {
+  var p = location.pathname;
+  if (/^\/([a-z]{2}\/)?guide(\/|$)/.test(p)) { location.replace('/guide/'); return; }
+  var T = {"en": ["This page does not exist (or no longer does).", "Open VTS-Tool", "User guide"], "fr": ["Cette page n\u2019existe pas (ou plus).", "Ouvrir VTS-Tool", "Mode d\u2019emploi (en anglais)"], "de": ["Diese Seite gibt es nicht (mehr).", "VTS-Tool \u00f6ffnen", "Anleitung (auf Englisch)"], "es": ["Esta p\u00e1gina no existe (o ya no existe).", "Abrir VTS-Tool", "Gu\u00eda (en ingl\u00e9s)"], "cs": ["Tato str\u00e1nka neexistuje (nebo u\u017e neexistuje).", "Otev\u0159\u00edt VTS-Tool", "N\u00e1vod (v angli\u010dtin\u011b)"], "it": ["Questa pagina non esiste (o non esiste pi\u00f9).", "Apri VTS-Tool", "Guida (in inglese)"], "pl": ["Ta strona nie istnieje (lub ju\u017c nie istnieje).", "Otw\u00f3rz VTS-Tool", "Instrukcja (po angielsku)"], "pt": ["Esta p\u00e1gina n\u00e3o existe (ou n\u00e3o existe mais).", "Abrir o VTS-Tool", "Guia (em ingl\u00eas)"]}, m = /^\/(fr|de|es|cs|it|pl|pt)(\/|$)/.exec(p), l = m ? m[1] : String(navigator.language || 'en').slice(0, 2).toLowerCase();
+  if (!T[l]) l = 'en';
+  document.documentElement.lang = l;
+  document.getElementById('t').textContent = T[l][0];
+  var go = document.getElementById('go'); go.textContent = T[l][1]; go.href = l === 'en' ? '/' : '/' + l + '/';
+  document.getElementById('gd').textContent = T[l][2];
+})();
+</script>
+</body>
+</html>

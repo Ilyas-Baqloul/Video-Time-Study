@@ -4,7 +4,9 @@
 > (French: chronométrage vidéo industriel), for methods, industrial and continuous improvement engineers. It runs
 > entirely in the browser: the videos, plans and Excel files are never uploaded, no server receives them, no account,
 > nothing to install. Parts per hour, cycle times and T1, line balancing (Yamazumi chart), layout and spaghetti
-> diagram, PDF reports, an Excel workbook, and the company's own standard sheets filled in.
+> diagram, PDF reports, an Excel workbook, and the company's own standard sheets filled in. The video also becomes a
+> deliverable: a before / after video of a workstation (two cycles side by side with the gain), an MP4 clip of a cycle
+> with the times on it, photos of the steps and a bar chart of the step times in the Excel workbook.
 
 Author: Ilyas Baqloul. Free to use, including at work; all rights reserved (not open source). Contact: contact@vts-tool.com.
 Version 4.2. Languages: English, French, German, Spanish, Czech, Italian, Polish, Portuguese.
@@ -40,7 +42,7 @@ przemysłowy chronometraż wideo (PL), cronoanálise industrial por vídeo (PT).
 - Several parts per cycle (multi-cavity tools); periodic tasks brought back to one part with their frequency, done
   during a wait or not.
 - Disturbances: issues, interruptions with their cause, out of view; those cycles stay visible but are not used.
-  Precision at 95 %, spread and standard deviation, cycles needed for +/- 5 %.
+  Precision at 95 %, spread and standard deviation, cycles needed for ± 5 %.
 - Automatic machine times: the step of the operator that starts each machine is found from the times; its automated
   work goes on the standardized work combination table.
 - The method holds everywhere: with the mean or the median, each step takes its mean or its median in the Results,

@@ -13,7 +13,7 @@ User guide (English, section by section): https://vts-tool.com/guide/
 
 For your IT department: https://vts-tool.com/security/ (what the tool keeps, what it loads, how to check that nothing is sent, and a one-page PDF sheet).
 
-![Video Time Study: results of a study and load of two operators](screenshot.png)
+![VTS-Tool (Video Time Study): parts per hour, T1 and the exports of a study (PDF report, Excel workbook, MP4 clip, before / after)](screenshot.png)
 
 ## What you get
 
@@ -27,7 +27,7 @@ For your IT department: https://vts-tool.com/security/ (what the tool keeps, wha
 - The method holds everywhere: with the mean or the median, each step takes its mean or its median in the results, the balancing, the layout, the workbook and the report (your standard sheets keep the lowest repeatable time)
 - A PDF report with the verdict, the method, the load chart and the cycles of each operator
 - A full Excel workbook for any company: summary, times of each operator, a column chart of the steps (one bar per step, a real Excel chart), photos of the steps, standardized work combination table, line balancing, layout (the walking of every state and the plans) and how the figures are worked out
-- What the video shows: a clip of a cycle in MP4 with the step, the time, T1, the parts per hour and the bar of the steps (with its sound if you want it), and before / after, two cycles side by side with the gain; photos of the steps in the report too
+- Before / after video and clips: a clip of a cycle in MP4 with the step, the time, T1, the parts per hour and the bar of the steps (with its sound if you want it), and before / after, two cycles side by side with the gain; photos of the steps in the report too
 - Your own standard sheets filled in, if you use these templates: Time Measurement Sheet, TCT (Standardized Work) with the layout sheets, and Work Cell Balancing, one sheet per operator, formulas and macros kept
 - CSV exports, a copy for Excel, and a study file you can save and open again
 - Clear timings, in the Log: time the video again with the same steps (undo brings the times back)
