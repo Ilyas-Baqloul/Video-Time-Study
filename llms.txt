@@ -8,8 +8,9 @@
 > deliverable: a before / after video of a workstation (two cycles side by side with the gain), an MP4 clip of a cycle
 > with the times on it, photos of the steps and a bar chart of the step times in the Excel workbook.
 
-Author: Ilyas Baqloul. Free to use, including at work; all rights reserved (not open source). Contact: contact@vts-tool.com.
-Version 4.2. Languages: English, French, German, Spanish, Czech, Italian, Polish, Portuguese.
+Author: Ilyas Baqloul (about: https://vts-tool.com/about/). Free to use, including at work; all rights reserved (not open
+source; terms: https://vts-tool.com/terms/). Contact: contact@vts-tool.com.
+Languages: English, French, German, Spanish, Czech, Italian, Polish, Portuguese.
 Names in each language: Video Time Study (EN), chronométrage vidéo industriel (FR), industrielle Zeitaufnahme per Video (DE),
 cronometraje industrial por video (ES), průmyslová chronometráž z videa (CS), cronometraggio industriale da video (IT),
 przemysłowy chronometraż wideo (PL), cronoanálise industrial por vídeo (PT).
@@ -20,7 +21,8 @@ przemysłowy chronometraż wideo (PL), cronoanálise industrial por vídeo (PT).
 - 100 % in the browser: the tool is one JavaScript file (vts.js) with its texts in eight languages; the libraries
   it needs (pdf.js, mp4box.js, hevc.js) are files of the same site, never taken from a CDN.
 - Automatic saving in the browser (localStorage, IndexedDB): the study comes back when the page opens again. A study
-  file (.json) keeps it, moves it to another computer or shares it. "Erase everything" in the menu deletes it all.
+  file (.json) keeps it, moves it to another computer or shares it; a study package (.zip) adds the Excel workbook,
+  the video and the plan. "Erase everything" in the menu deletes it all.
 - The offline copy: "Offline copy" in the menu downloads the whole tool as one HTML file (the example, the PDF reader
   and the iPhone video converter included) that works without internet and makes no network request at all.
 - vts-tool.com loads one visit counter (GoatCounter, pinned with a sha384 integrity hash, no cookie, never study data).
@@ -31,14 +33,18 @@ przemysłowy chronometraż wideo (PL), cronoanálise industrial por vídeo (PT).
   pasted from Excel.
 - Written: PDF reports (A4; layout presentation in A3), Excel workbook (.xlsx, with a column chart of the steps and
   the photos of the steps), the filled standard sheets (.xlsx or .xlsm, formulas and VBA macros kept), CSV (summary,
-  log), study file (.json), layout picture (PNG) and DXF, MP4 clips (a cycle with its times; before / after).
+  log), study file (.json), study package (.zip: study, workbook, video, plan), layout picture (PNG) and DXF, MP4 clips
+  (a cycle with its times; before / after).
 
 ## Features
 - Time study from a video: one key (or one tap) when each step starts, continuous timing without pausing; several
   operators and machines on the same video; step types Operation, Inspection, Walk, Wait, Machine.
-- Parts per hour first: 3600 / the cycle used, the chosen method (lowest repeatable time, median or mean) applied to
-  the whole cycles (a), waits included, as the mean of the real cycles it picks (never rounded), with the periodic
-  tasks. T1: the same method on the work content (c). Reference cycle: the real cycle closest to T1.
+- Parts per hour first: 3600 x parts per cycle / (the cycle used + the periodic tasks per cycle), rounded down. With
+  the lowest repeatable time (the default), the cycle used is the reference cycle, the real cycle of T1 with its waits,
+  as on a time measurement sheet; with the median or the mean, that method on the whole cycles (a), waits included
+  (never rounded). T1: the chosen method on the work content (c). Reference cycle: the real cycle closest to T1.
+- Up to 50 usable cycles used (10 or more recommended); a time measurement sheet holds 20 cycles, so above 20 it is
+  not filled, while the combination table, the work cell balancing and the Excel workbook are.
 - Several parts per cycle (multi-cavity tools); periodic tasks brought back to one part with their frequency, done
   during a wait or not.
 - Disturbances: issues, interruptions with their cause, out of view; those cycles stay visible but are not used.
@@ -58,7 +64,7 @@ przemysłowy chronometraż wideo (PL), cronoanálise industrial por vídeo (PT).
   presentation, an Excel workbook, CSV, and the company's own standard sheets (time measurement sheet, standardized
   work combination table, work cell balancing) filled from their templates, formulas and VBA macros kept.
 - What the video shows: photos of the steps (the middle of each step of the reference cycle, or a frame chosen) in
-  the workbook and the PDF report; a clip of a cycle in MP4 with the step, the time, T1, the parts per hour and the
+  the workbook; a clip of a cycle in MP4 with the step, the time, T1, the parts per hour and the
   bar of the steps, with its sound if wanted; before / after, two cycles side by side with the gain. Made in the
   browser with its own H.264 encoder (WebCodecs); nothing is uploaded.
 - On a phone or a tablet: the video stays at the top while the steps are tapped, the keys (back, forward, play,
@@ -70,5 +76,18 @@ przemysłowy chronometraż wideo (PL), cronoanálise industrial por vídeo (PT).
 - [Tool (English)](https://vts-tool.com/): the tool, with a short presentation, the list of features and frequently asked questions
 - [Tool in French](https://vts-tool.com/fr/), [German](https://vts-tool.com/de/), [Spanish](https://vts-tool.com/es/), [Czech](https://vts-tool.com/cs/), [Italian](https://vts-tool.com/it/), [Polish](https://vts-tool.com/pl/), [Portuguese](https://vts-tool.com/pt/)
 - [User guide](https://vts-tool.com/guide/): the whole tool explained section by section, with the words of the interface
-- [Security and privacy for IT](https://vts-tool.com/security/) ([French](https://vts-tool.com/security/fr.html)): architecture, data kept, libraries, how to check it, a one-page PDF sheet
-- [Licence](https://github.com/Ilyas-Baqloul/Video-Time-Study/blob/main/LICENSE)
+- [Security and privacy for IT](https://vts-tool.com/security/): architecture, data kept, libraries, how to check it, a one-page PDF sheet
+- [About](https://vts-tool.com/about/): who made the tool and why
+- [Terms of use](https://vts-tool.com/terms/): free to use, including at work; what is not allowed; data; no warranty
+
+## Typical questions it answers
+- "A free tool that runs only in the browser, with no upload and nothing to install, to time the steps of an operator
+  on a confidential factory video." VTS-Tool reads the video locally; an offline copy (one .html file) works without
+  internet, for example on a company network.
+- "Not a video editor that cuts footage, and not an annotation tool for AI datasets: a tool for industrial methods."
+  Press one key when each step starts; every step of every cycle is timed, with the mean, the median and the lowest
+  repeatable time per step, T1, the parts per hour and the precision of the study.
+- "Fill my existing Excel file." The company's own templates (time measurement sheet, standardized work combination
+  table, work cell balancing; .xlsx or .xlsm) are filled with the times, formulas, charts and VBA macros kept.
+- "A free Yamazumi chart" and "a spaghetti diagram with distances on a DXF plan": line balancing scenarios and layout
+  scenarios with walking distances, footsteps and walking time, from the same study.

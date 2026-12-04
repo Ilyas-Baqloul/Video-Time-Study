@@ -17,9 +17,9 @@ For your IT department: https://vts-tool.com/security/ (what the tool keeps, wha
 
 ## What you get
 
-- Parts per hour first: the method you choose (lowest repeatable time by default, or the median or the mean) applied to the whole cycles, waits included, as the mean of the real cycles it picks, never a rounded value; the calculation is written under the figures
+- Parts per hour first: with the lowest repeatable time (the default), the reference cycle, the real cycle of T1 with its waits, as on a time measurement sheet; with the median or the mean, that method on the whole cycles, waits included; never a rounded value; the calculation is written under the figures
 - Cycle times for every cycle: (a) cycle time, (b) waiting time, (c) work content
-- T1 and the reference cycle: the same method on the work content (c), lowest repeatable time by default (standardized work); to the tenth of a second for short cycles; the first 20 usable cycles are used everywhere (10 are needed)
+- T1 and the reference cycle: the same method on the work content (c), lowest repeatable time by default (standardized work); to the tenth of a second for short cycles; up to the first 50 usable cycles are used everywhere (10 or more recommended; a time measurement sheet holds 20, so above 20 it is not filled)
 - The precision of the study (95 %) and the number of cycles to reach ± 5 %
 - Periodic tasks (a box to change, a bin to empty) with how often they come back, also the ones the video does not show: they count in the cycle, the load, the balancing and the sheets
 - Several parts per cycle (multi-cavity tools)
@@ -76,7 +76,7 @@ Not sure where to start? Press **Try an example**: a fictional line with two ope
 
 ## Privacy
 
-No account and nothing to install. The video and your data never leave your computer: everything runs in the browser. Your study is kept in this browser; save a study file to keep it or send it. Menu, Erase everything removes from this browser all that the tool keeps there (study, settings, converted video, plans, Excel templates). Visits to the site are counted with GoatCounter (a fixed version checked by its integrity hash), without cookies and without keeping IP addresses.
+No account and nothing to install. The video and your data never leave your computer: everything runs in the browser. Your study is kept in this browser; save a study file, or a study package (.zip) with the Excel workbook and the video, to keep it or send it. Menu, Erase everything removes from this browser all that the tool keeps there (study, settings, converted video, plans, Excel templates). Visits to the site are counted with GoatCounter (a fixed version checked by its integrity hash), without cookies and without keeping IP addresses.
 
 The tool calls no other server: the PDF reader and the iPhone video converter it loads when needed (pdf.js, mp4box.js, hevc.js, with their licences in vendor/LICENSES.txt) are files of this site. You can also download an offline copy of the tool (one HTML file, with these libraries inside) that works without internet.
 
@@ -84,9 +84,9 @@ The tool calls no other server: the PDF reader and the iPhone video converter it
 
 Copyright (c) 2026 Ilyas Baqloul. All rights reserved.
 
-You can use Video Time Study for free, including at work, and give the offline copy to other people without changing it. You may not reuse or modify the code, put a copy online or sell it without permission. See [LICENSE](LICENSE).
+You can use Video Time Study for free, including at work, and give the offline copy to other people without changing it. You may not reuse or modify the code, put a copy online or sell it without permission. See the [terms of use](https://vts-tool.com/terms/) and [LICENSE](LICENSE).
 
 ## Author
 
-Made by Ilyas Baqloul, engineering student at ENIM (manufacturing processes).
+Made by Ilyas Baqloul, engineering student at ENIM (manufacturing processes). [About](https://vts-tool.com/about/).
 Feedback is welcome: open an issue here or send me a message on LinkedIn.
